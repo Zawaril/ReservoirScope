@@ -3,40 +3,17 @@ import geopandas as gpd
 import plotly.express as px
 
 import pandas as pd
-import json
-import requests
-import time
+from pathlib import Path
 
 
-st.title("Interactive Map")
+st.title("Norwegian Reservoirs")
 
-st.write(
-    "Explore Norwegian electricity and water regions "
-    "using interactive GeoJSON overlays."
+st.caption(
+    "Click an area on the map to reuse the same region "
+    "across the ReservoirScope analysis and forecasting pages."
 )
 
 
-# Load coordinate data
-with open(
-    "data/elspot_coordinates.json",
-    "r",
-    encoding="utf-8"
-) as file:
-    elspot_coordinates = json.load(file)
-
-
-with open(
-    "data/weather_region_coordinates.json",
-    "r",
-    encoding="utf-8"
-) as file:
-    weather_region_coordinates = json.load(file)
-
-
-
-
-
-# Load GeoJSON
 @st.cache_data
 def load_geojson(path):
     """
@@ -52,482 +29,322 @@ def load_geojson(path):
     return gdf
 
 
-# Download aggregated regional weather
-@st.cache_data(show_spinner=False)
-def download_region_weather_value(
-    coordinates,
-    start_date,
-    end_date,
-    weather_property,
-    batch_size=100,
-    max_retries=6
-):
+@st.cache_data
+def load_saved_no3_weather():
     """
-    Download ERA5 weather data for a region and return
-    one aggregated weather value for the selected period.
+    Load the saved monthly NO3 ERA5 weather files.
     """
 
-    url = "https://archive-api.open-meteo.com/v1/archive"
-
-    all_values = []
-
-    for start in range(
-        0,
-        len(coordinates),
-        batch_size
-    ):
-
-        batch = coordinates[
-            start:start + batch_size
-        ]
-
-        longitudes = [
-            coordinate[0]
-            for coordinate in batch
-        ]
-
-        latitudes = [
-            coordinate[1]
-            for coordinate in batch
-        ]
-
-        params = {
-            "latitude": ",".join(
-                map(str, latitudes)
-            ),
-            "longitude": ",".join(
-                map(str, longitudes)
-            ),
-            "start_date": start_date,
-            "end_date": end_date,
-            "hourly": [
-                "temperature_2m",
-                "precipitation"
-            ],
-            "models": "era5",
-            "timezone": "UTC"
-        }
-
-        for attempt in range(
-            max_retries
-        ):
-
-            response = requests.get(
-                url,
-                params=params,
-                timeout=120
-            )
-
-            if response.status_code == 429:
-
-                wait_seconds = (
-                    5 * (attempt + 1)
-                )
-
-                time.sleep(
-                    wait_seconds
-                )
-
-                continue
-
-            response.raise_for_status()
-
-            break
-
-        else:
-
-            raise RuntimeError(
-                "Open-Meteo rate limit persisted "
-                "after retries."
-            )
-
-        result = response.json()
-
-        if isinstance(
-            result,
-            dict
-        ):
-            result = [result]
-
-        for location_result in result:
-
-            hourly = location_result[
-                "hourly"
-            ]
-
-            if weather_property == "Temperature":
-
-                values = hourly[
-                    "temperature_2m"
-                ]
-
-            else:
-
-                values = hourly[
-                    "precipitation"
-                ]
-
-            all_values.extend(
-                value
-                for value in values
-                if value is not None
-            )
-
-
-    if not all_values:
-        return None
-
-
-    return float(
-        pd.Series(
-            all_values
-        ).mean()
+    files = sorted(
+        Path("data").glob(
+            "no3_weather_2024_*.parquet"
+        )
     )
 
+    if not files:
+        return pd.DataFrame()
 
-
-# Area type selector
-area_type = st.radio(
-    "Select area type",
-    [
-        "Electricity areas",
-        "Water regions"
-    ],
-    horizontal=True
-)
-
-
-
-# Colour selector
-color_mode = st.selectbox(
-    "Colour areas by",
-    [
-        "Area category",
-        "Weather property"
+    frames = [
+        pd.read_parquet(file)
+        for file in files
     ]
+
+    weather_df = pd.concat(
+        frames,
+        ignore_index=True
+    )
+
+    weather_df["time"] = pd.to_datetime(
+        weather_df["time"]
+    )
+
+    return weather_df
+
+
+AREA_COLORS = {
+    "NO1": "#E7A6B2",
+    "NO2": "#F3C7A6",
+    "NO3": "#F7D7B5",
+    "NO4": "#C8D8C0",
+    "NO5": "#C7D9E8",
+}
+
+TEMPERATURE_SCALE = [
+    [0.0, "#C7D9E8"],
+    [0.5, "#FFF1D6"],
+    [1.0, "#E7A6B2"],
+]
+
+PRECIPITATION_SCALE = [
+    [0.0, "#FFF7F2"],
+    [0.5, "#C7D9E8"],
+    [1.0, "#8FB8BC"],
+]
+
+
+map_panel, controls = st.columns(
+    [2, 1],
+    gap="large"
 )
 
 
-weather_property = None
-start_date = None
-end_date = None
+with controls:
 
+    st.subheader(
+        "Map settings"
+    )
 
-if color_mode == "Weather property":
-
-    weather_property = st.selectbox(
-        "Weather property",
+    area_type = st.radio(
+        "Area type",
         [
+            "Electricity areas",
+            "Water regions"
+        ]
+    )
+
+    color_mode = st.radio(
+        "Colour by",
+        [
+            "Area category",
             "Temperature",
             "Precipitation"
-        ],
-        index=0
+        ]
     )
 
+    weather_property = None
+    start_date = None
+    end_date = None
 
-    
-    # Weather time period
-    date_col1, date_col2 = st.columns(
-        2
-    )
+    if color_mode in [
+        "Temperature",
+        "Precipitation"
+    ]:
 
+        weather_property = color_mode
 
-    with date_col1:
+        st.caption(
+            "Saved ERA5 weather observations are "
+            "currently available for NO3."
+        )
 
-        start_date = st.date_input(
-            "Weather start date",
-            value=pd.to_datetime(
-                "2024-01-01"
+        date_col1, date_col2 = st.columns(
+            2
+        )
+
+        with date_col1:
+
+            start_date = st.date_input(
+                "From",
+                value=pd.to_datetime(
+                    "2024-01-01"
+                ),
+                min_value=pd.to_datetime(
+                    "2024-01-01"
+                ),
+                max_value=pd.to_datetime(
+                    "2024-12-31"
+                ),
+                key="map_weather_start"
             )
-        )
 
+        with date_col2:
 
-    with date_col2:
-
-        end_date = st.date_input(
-            "Weather end date",
-            value=pd.to_datetime(
-                "2024-01-07"
+            end_date = st.date_input(
+                "Through",
+                value=pd.to_datetime(
+                    "2024-12-31"
+                ),
+                min_value=pd.to_datetime(
+                    "2024-01-01"
+                ),
+                max_value=pd.to_datetime(
+                    "2024-12-31"
+                ),
+                key="map_weather_end"
             )
-        )
-    st.session_state["map_start_date"] = start_date
-    st.session_state["map_end_date"] = end_date
+
+        st.session_state[
+            "map_start_date"
+        ] = start_date
+
+        st.session_state[
+            "map_end_date"
+        ] = end_date
+
+        if start_date > end_date:
+
+            st.error(
+                "Start date must be before or equal "
+                "to end date."
+            )
+
+            st.stop()
 
 
-    if start_date > end_date:
-
-        st.error(
-            "Start date must be before or equal "
-            "to end date."
-        )
-
-        st.stop()
-
-
-
-# Load selected geographical layer
 if area_type == "Electricity areas":
 
     gdf = load_geojson(
-        "data/shapefiles/elspotomraader.geojson"
+        "data/shapefiles/"
+        "elspotomraader.geojson"
     )
 
     id_column = "ElSpotOmr"
     label_column = "ElSpotOmr"
-
+    expected_type = "EL"
 
 else:
 
     gdf = load_geojson(
-        "data/shapefiles/nve_regions.geojson"
+        "data/shapefiles/"
+        "nve_regions.geojson"
     )
 
     id_column = "REGION"
     label_column = "REGIONNAVN"
+    expected_type = "VASS"
 
 
-
-# Prepare colour values
 if color_mode == "Area category":
 
     color_column = id_column
 
-
 else:
 
-    weather_values = {}
+    gdf["weather_value"] = None
 
+    saved_weather = (
+        load_saved_no3_weather()
+    )
 
-    if st.button(
-        "Load weather values",
-        type="primary"
+    if (
+        area_type == "Electricity areas"
+        and not saved_weather.empty
     ):
 
-        with st.spinner(
-            "Downloading and aggregating ERA5 "
-            "weather data for the map..."
-        ):
-
-            try:
-
-                
-                # Electricity regions
-                if area_type == "Electricity areas":
-
-                    for region in gdf[
-                        id_column
-                    ]:
-
-                        coordinates = (
-                            elspot_coordinates[
-                                region
-                            ]
-                        )
-
-                        weather_values[
-                            region
-                        ] = (
-                            download_region_weather_value(
-                                coordinates=coordinates,
-                                start_date=start_date.strftime(
-                                    "%Y-%m-%d"
-                                ),
-                                end_date=end_date.strftime(
-                                    "%Y-%m-%d"
-                                ),
-                                weather_property=weather_property
-                            )
-                        )
-
-
-                
-                # Water regions
-                else:
-
-                    region_map = {
-                        "RV": "West",
-                        "RM": "North",
-                        "RN": "North",
-                        "RØ": "East",
-                        "RS": "East"
-                    }
-
-
-                    for region in gdf[
-                        id_column
-                    ]:
-
-                        broad_region = (
-                            region_map[
-                                region
-                            ]
-                        )
-
-                        coordinates = (
-                            weather_region_coordinates[
-                                broad_region
-                            ]
-                        )
-
-                        weather_values[
-                            region
-                        ] = (
-                            download_region_weather_value(
-                                coordinates=coordinates,
-                                start_date=start_date.strftime(
-                                    "%Y-%m-%d"
-                                ),
-                                end_date=end_date.strftime(
-                                    "%Y-%m-%d"
-                                ),
-                                weather_property=weather_property
-                            )
-                        )
-
-
-                # Store the values and settings so they
-                # survive Streamlit reruns.
-                st.session_state[
-                    "map_weather_values"
-                ] = weather_values
-
-                st.session_state[
-                    "map_weather_area_type"
-                ] = area_type
-
-                st.session_state[
-                    "map_weather_property"
-                ] = weather_property
-
-                st.session_state[
-                    "map_weather_start_date"
-                ] = str(
-                    start_date
-                )
-
-                st.session_state[
-                    "map_weather_end_date"
-                ] = str(
-                    end_date
-                )
-
-
-            except Exception as error:
-
-                st.error(
-                    "Weather values could not be "
-                    f"downloaded: {error}"
-                )
-
-                st.stop()
-
-
-        st.success(
-            "Weather values loaded successfully."
+        filtered_weather = (
+            saved_weather.copy()
         )
 
+        if start_date is not None:
 
-    
-    # Use stored weather values only if they correspond
-    # to the current map settings.
-    settings_match = (
-        "map_weather_values"
-        in st.session_state
-        and st.session_state.get(
-            "map_weather_area_type"
-        ) == area_type
-        and st.session_state.get(
-            "map_weather_property"
-        ) == weather_property
-        and st.session_state.get(
-            "map_weather_start_date"
-        ) == str(start_date)
-        and st.session_state.get(
-            "map_weather_end_date"
-        ) == str(end_date)
-    )
-
-
-    if settings_match:
-
-        gdf[
-            "weather_value"
-        ] = (
-            gdf[
-                id_column
-            ]
-            .map(
-                st.session_state[
-                    "map_weather_values"
+            filtered_weather = (
+                filtered_weather[
+                    filtered_weather[
+                        "time"
+                    ].dt.date
+                    >= start_date
                 ]
             )
-        )
 
-    else:
+        if end_date is not None:
 
-        # Map stays visible before the weather
-        # download is run.
-        gdf[
-            "weather_value"
-        ] = None
+            filtered_weather = (
+                filtered_weather[
+                    filtered_weather[
+                        "time"
+                    ].dt.date
+                    <= end_date
+                ]
+            )
+
+        if not filtered_weather.empty:
+
+            if (
+                weather_property
+                == "Temperature"
+            ):
+
+                no3_value = (
+                    filtered_weather[
+                        "temperature_2m"
+                    ]
+                    .mean()
+                )
+
+            else:
+
+                no3_value = (
+                    filtered_weather[
+                        "precipitation"
+                    ]
+                    .mean()
+                )
+
+            gdf.loc[
+                gdf[id_column] == "NO3",
+                "weather_value"
+            ] = no3_value
+
+    color_column = "weather_value"
 
 
-    color_column = (
-        "weather_value"
-    )
-
-
-
-# Convert GeoDataFrame to GeoJSON
 geojson = (
     gdf.__geo_interface__
 )
 
 
-
-# Interactive choropleth
 if color_mode == "Area category":
 
-    fig = px.choropleth_map(
-        gdf,
-        geojson=geojson,
-        locations=id_column,
-        featureidkey=(
-            f"properties.{id_column}"
-        ),
-        color=color_column,
-        hover_name=label_column,
-        center={
-            "lat": 64.5,
-            "lon": 11.0
-        },
-        zoom=3.4,
-        opacity=0.55,
-        map_style="carto-positron"
-    )
+    if area_type == "Electricity areas":
 
-
-else:
-
-    if weather_property == "Temperature":
-
-        color_label = (
-            "Mean temperature (°C)"
+        fig = px.choropleth_map(
+            gdf,
+            geojson=geojson,
+            locations=id_column,
+            featureidkey=(
+                f"properties."
+                f"{id_column}"
+            ),
+            color=color_column,
+            hover_name=label_column,
+            color_discrete_map=(
+                AREA_COLORS
+            ),
+            center={
+                "lat": 64.5,
+                "lon": 11.0
+            },
+            zoom=3.4,
+            opacity=0.82,
+            map_style="carto-positron"
         )
 
     else:
 
-        color_label = (
-            "Mean precipitation (mm/hour)"
+        fig = px.choropleth_map(
+            gdf,
+            geojson=geojson,
+            locations=id_column,
+            featureidkey=(
+                f"properties."
+                f"{id_column}"
+            ),
+            color=color_column,
+            hover_name=label_column,
+            color_discrete_sequence=(
+                list(
+                    AREA_COLORS.values()
+                )
+            ),
+            center={
+                "lat": 64.5,
+                "lon": 11.0
+            },
+            zoom=3.4,
+            opacity=0.82,
+            map_style="carto-positron"
         )
 
+
+elif weather_property == "Temperature":
 
     fig = px.choropleth_map(
         gdf,
         geojson=geojson,
         locations=id_column,
         featureidkey=(
-            f"properties.{id_column}"
+            f"properties."
+            f"{id_column}"
         ),
         color="weather_value",
         hover_name=label_column,
@@ -536,53 +353,93 @@ else:
         },
         labels={
             "weather_value":
-                color_label
+                "Mean temperature (°C)"
         },
         center={
             "lat": 64.5,
             "lon": 11.0
         },
         zoom=3.4,
-        opacity=0.60,
+        opacity=0.75,
         map_style="carto-positron",
-        color_continuous_scale="Viridis"
+        color_continuous_scale=(
+            TEMPERATURE_SCALE
+        )
     )
 
 
-# Highlight currently selected area
-current_selected_area = st.session_state.get(
-    "selected_area"
+else:
+
+    fig = px.choropleth_map(
+        gdf,
+        geojson=geojson,
+        locations=id_column,
+        featureidkey=(
+            f"properties."
+            f"{id_column}"
+        ),
+        color="weather_value",
+        hover_name=label_column,
+        hover_data={
+            "weather_value": ":.2f"
+        },
+        labels={
+            "weather_value":
+                "Mean precipitation (mm/hour)"
+        },
+        center={
+            "lat": 64.5,
+            "lon": 11.0
+        },
+        zoom=3.4,
+        opacity=0.75,
+        map_style="carto-positron",
+        color_continuous_scale=(
+            PRECIPITATION_SCALE
+        )
+    )
+
+
+current_selected_area = (
+    st.session_state.get(
+        "selected_area"
+    )
 )
 
-current_selected_type = st.session_state.get(
-    "selected_area_type"
+current_selected_type = (
+    st.session_state.get(
+        "selected_area_type"
+    )
 )
 
-expected_type = (
-    "EL"
-    if area_type == "Electricity areas"
-    else "VASS"
-)
 
 if (
-    current_selected_area is not None
-    and current_selected_type == expected_type
-    and current_selected_area in gdf[id_column].values
+    current_selected_area
+    is not None
+    and current_selected_type
+    == expected_type
+    and current_selected_area
+    in gdf[id_column].values
 ):
 
     selected_gdf = gdf[
-        gdf[id_column] == current_selected_area
+        gdf[id_column]
+        == current_selected_area
     ]
 
     selected_geojson = (
-        selected_gdf.__geo_interface__
+        selected_gdf
+        .__geo_interface__
     )
 
     highlight = px.choropleth_map(
         selected_gdf,
         geojson=selected_geojson,
         locations=id_column,
-        featureidkey=f"properties.{id_column}",
+        featureidkey=(
+            f"properties."
+            f"{id_column}"
+        ),
         color_discrete_sequence=[
             "rgba(0,0,0,0)"
         ],
@@ -597,55 +454,38 @@ if (
 
         trace.update(
             showscale=False,
-            marker_line_width=5,
-            marker_line_color="black",
+            marker_line_width=4,
+            marker_line_color="#C96B7C",
             marker_opacity=0
         )
 
-        fig.add_trace(trace)
-        
-        
-
-# Map title
-if color_mode == "Area category":
-
-    map_title = (
-        f"{area_type} – Area Categories"
-    )
-
-
-else:
-
-    map_title = (
-        f"{area_type} – "
-        f"{weather_property}"
-    )
+        fig.add_trace(
+            trace
+        )
 
 
 fig.update_layout(
-    title=map_title,
     margin={
         "r": 0,
-        "t": 45,
+        "t": 10,
         "l": 0,
         "b": 0
     },
-    height=700
+    height=680
 )
 
 
+with map_panel:
 
-# Show map and capture selection
+    event = st.plotly_chart(
+        fig,
+        use_container_width=True,
+        on_select="rerun",
+        selection_mode="points",
+        key="region_map"
+    )
 
-event = st.plotly_chart(
-    fig,
-    use_container_width=True,
-    on_select="rerun",
-    selection_mode="points",
-    key="region_map"
-)
 
-# Extract selected region
 selected_area = None
 
 
@@ -661,69 +501,191 @@ if (
         ]
     )
 
-    selected_area = point.get(
-        "location"
+    selected_area = (
+        point.get(
+            "location"
+        )
     )
 
 
-# Save selection in session state
 if selected_area is not None:
 
-    if area_type == "Electricity areas":
-
-        st.session_state[
-            "selected_area_type"
-        ] = "EL"
-
-
-    else:
-
-        st.session_state[
-            "selected_area_type"
-        ] = "VASS"
-
+    st.session_state[
+        "selected_area_type"
+    ] = expected_type
 
     st.session_state[
         "selected_area"
     ] = selected_area
 
 
-    st.success(
-        f"Selected area: "
-        f"{selected_area}"
+with controls:
+
+    st.divider()
+
+    selected_area = (
+        st.session_state.get(
+            "selected_area"
+        )
     )
 
-# Persistent shared selection
-if "selected_area" in st.session_state:
-
-    st.info(
-        "Current shared selection: "
-        f"{st.session_state.get('selected_area_type')} "
-        f"{st.session_state.get('selected_area')}"
+    selected_type = (
+        st.session_state.get(
+            "selected_area_type"
+        )
     )
 
+    if selected_area is not None:
+
+        st.subheader(
+            str(
+                selected_area
+            )
+        )
+
+        if selected_type == "EL":
+
+            st.caption(
+                "Electricity price area"
+            )
+
+        elif selected_type == "VASS":
+
+            st.caption(
+                "Water region"
+            )
+
+        else:
+
+            st.caption(
+                "Selected region"
+            )
+
+        if color_mode in [
+            "Temperature",
+            "Precipitation"
+        ]:
+
+            if (
+                "weather_value"
+                in gdf.columns
+                and selected_area
+                in gdf[id_column].values
+            ):
+
+                selected_value = (
+                    gdf.loc[
+                        gdf[id_column]
+                        == selected_area,
+                        "weather_value"
+                    ]
+                    .iloc[0]
+                )
+
+                if pd.notna(
+                    selected_value
+                ):
+
+                    if (
+                        weather_property
+                        == "Temperature"
+                    ):
+
+                        st.metric(
+                            "Mean temperature",
+                            f"{selected_value:.1f} °C"
+                        )
+
+                    else:
+
+                        st.metric(
+                            "Mean precipitation",
+                            f"{selected_value:.2f} mm/hour"
+                        )
+
+                else:
+
+                    if (
+                        weather_property
+                        == "Temperature"
+                    ):
+
+                        st.metric(
+                            "Mean temperature",
+                            "No observations"
+                        )
+
+                    else:
+
+                        st.metric(
+                            "Mean precipitation",
+                            "No observations"
+                        )
+
+                    st.caption(
+                        "Saved weather observations are "
+                        "currently available for NO3 only."
+                    )
+
+            else:
+
+                st.metric(
+                    (
+                        "Mean temperature"
+                        if weather_property
+                        == "Temperature"
+                        else "Mean precipitation"
+                    ),
+                    "No observations"
+                )
+
+        st.page_link(
+            "pages/8_Forecasting.py",
+            label=(
+                "Open reservoir forecast"
+            ),
+            icon="📈"
+        )
+
+    else:
+
+        st.info(
+            "Select an area on the map "
+            "to use it across ReservoirScope."
+        )
 
 
-# Current map settings
-with st.expander(
-    "Current map settings"
-):
+with controls:
 
-    st.write(
-        {
-            "Area type":
-                area_type,
+    with st.expander(
+        "Current map settings"
+    ):
 
-            "Colour mode":
-                color_mode,
+        st.write(
+            {
+                "Area type":
+                    area_type,
 
-            "Weather property":
-                weather_property,
+                "Colour by":
+                    color_mode,
 
-            "Weather start date":
-                start_date,
+                "Weather property":
+                    weather_property,
 
-            "Weather end date":
-                end_date
-        }
-    )
+                "Start date":
+                    start_date,
+
+                "End date":
+                    end_date,
+
+                "Shared area type":
+                    st.session_state.get(
+                        "selected_area_type"
+                    ),
+
+                "Shared area":
+                    st.session_state.get(
+                        "selected_area"
+                    )
+            }
+        )

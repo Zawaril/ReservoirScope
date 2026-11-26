@@ -4,42 +4,69 @@ import pandas as pd
 from nve_api import load_nve_data
 
 
+FILL_COLOR = "#E7A6B2"
+CAPACITY_COLOR = "#F3C7A6"
+STORED_COLOR = "#C7D9E8"
+PREVIOUS_COLOR = "#DCC8E3"
+CHANGE_COLOR = "#AFCFD0"
+
+
 st.title("Reservoir Data")
 
+st.caption(
+    "Explore the reservoir dataset retrieved directly from "
+    "the NVE Magasinstatistikk API."
+)
 
-# Load the prepared dataset directly from the NVE API.
+
+# Load reservoir data
+
 reservoirs_df = load_nve_data()
 
-# Sort the dataset by date.
 reservoirs_df = reservoirs_df.sort_values(
     "date"
 )
 
 
-st.subheader("Select Area Type")
+# Data settings
 
-selected_area_type = st.radio(
-    "Area type",
-    [
-        "EL",
-        "NO",
-        "VASS"
-    ],
-    horizontal=True
+st.subheader(
+    "Data settings"
 )
 
 
-# Filter the dataset based on the selected area type.
-filtered_df = reservoirs_df[
+area_col, date_col = st.columns(
+    2
+)
+
+
+with area_col:
+
+    selected_area_type = st.selectbox(
+        "Area type",
+        [
+            "EL",
+            "NO",
+            "VASS"
+        ]
+    )
+
+
+filtered_df = (
     reservoirs_df[
-        "area_type"
-    ] == selected_area_type
-].copy()
+        reservoirs_df[
+            "area_type"
+        ]
+        == selected_area_type
+    ]
+    .copy()
+)
 
 
-# Find the available area numbers for the selected area type.
 area_numbers = sorted(
-    int(number)
+    int(
+        number
+    )
     for number in (
         filtered_df[
             "area_number"
@@ -50,27 +77,6 @@ area_numbers = sorted(
 )
 
 
-st.subheader(
-    "Imported Reservoir Dataset"
-)
-
-st.write(
-    "The reservoir dataset retrieved directly from the NVE "
-    "Magasinstatistikk API after basic preprocessing."
-)
-
-st.dataframe(
-    filtered_df,
-    use_container_width=True,
-    hide_index=True
-)
-
-
-# Select a date range for the LineChartColumn table.
-st.subheader(
-    "Select Date Range"
-)
-
 min_date = (
     filtered_df[
         "date"
@@ -78,6 +84,7 @@ min_date = (
     .min()
     .date()
 )
+
 
 max_date = (
     filtered_df[
@@ -87,19 +94,20 @@ max_date = (
     .date()
 )
 
-selected_dates = st.date_input(
-    "Date range",
-    value=(
-        min_date,
-        max_date
-    ),
-    min_value=min_date,
-    max_value=max_date
-)
+
+with date_col:
+
+    selected_dates = st.date_input(
+        "Date range",
+        value=(
+            min_date,
+            max_date
+        ),
+        min_value=min_date,
+        max_value=max_date
+    )
 
 
-# Streamlit may temporarily return only one date
-# while the user is selecting the range.
 if (
     isinstance(
         selected_dates,
@@ -107,7 +115,8 @@ if (
     )
     and len(
         selected_dates
-    ) == 2
+    )
+    == 2
 ):
 
     start_date, end_date = (
@@ -124,40 +133,67 @@ else:
     st.stop()
 
 
-# Filter the dataset to the selected date range.
-date_filtered_df = filtered_df[
-    (
-        filtered_df[
-            "date"
-        ].dt.date
-        >= start_date
-    )
-    &
-    (
-        filtered_df[
-            "date"
-        ].dt.date
-        <= end_date
-    )
-].copy()
+date_filtered_df = (
+    filtered_df[
+        (
+            filtered_df[
+                "date"
+            ]
+            .dt.date
+            >= start_date
+        )
+        &
+        (
+            filtered_df[
+                "date"
+            ]
+            .dt.date
+            <= end_date
+        )
+    ]
+    .copy()
+)
 
+
+st.caption(
+    f"{selected_area_type} areas: "
+    f"{', '.join(map(str, area_numbers))} "
+    f"• {start_date} to {end_date}"
+)
+
+
+# Dataset preview
+
+with st.expander(
+    "View imported reservoir dataset"
+):
+
+    st.caption(
+        "The dataset is retrieved directly from the "
+        "NVE Magasinstatistikk API after basic preprocessing."
+    )
+
+    st.dataframe(
+        filtered_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+
+# Reservoir measurements
 
 st.subheader(
-    f"Reservoir Measurements from "
-    f"{start_date} to {end_date}"
-)
-
-st.write(
-    """
-    Each row represents an area number associated with the
-    selected area type. The sparklines show how the main
-    reservoir measurements changed during the selected
-    date range.
-    """
+    "Reservoir measurements"
 )
 
 
-# Continuous reservoir measurement columns.
+st.caption(
+    "Each row represents one area number. "
+    "The sparklines show how reservoir measurements changed "
+    "during the selected date range."
+)
+
+
 plot_columns = [
     "fill_level",
     "capacity_TWh",
@@ -167,7 +203,6 @@ plot_columns = [
 ]
 
 
-# Clear display names for the table.
 display_names = {
     "fill_level":
         "Filling level",
@@ -176,18 +211,18 @@ display_names = {
         "Capacity (TWh)",
 
     "stored_energy_TWh":
-        "Stored Energy (TWh)",
+        "Stored energy (TWh)",
 
     "previous_week_fill_level":
-        "Filling level previous week",
+        "Previous week filling",
 
     "change_in_fill_level":
-        "Change in filling level",
+        "Change in filling",
 }
 
 
-# Create one row for each area number.
 table_rows = []
+
 
 for area_number, group in (
     date_filtered_df
@@ -200,12 +235,14 @@ for area_number, group in (
         "date"
     )
 
+
     row = {
         "Area number":
             int(
                 area_number
             )
     }
+
 
     for column in plot_columns:
 
@@ -221,18 +258,17 @@ for area_number, group in (
             .tolist()
         )
 
+
     table_rows.append(
         row
     )
 
 
-# Create the sparkline table.
 table_data = pd.DataFrame(
     table_rows
 )
 
 
-# Check whether data exists for the selected period.
 if table_data.empty:
 
     st.warning(
@@ -243,13 +279,15 @@ if table_data.empty:
     st.stop()
 
 
-# Determine useful limits for the sparkline columns.
+# Sparkline limits
+
 capacity_max = (
     date_filtered_df[
         "capacity_TWh"
     ]
     .max()
 )
+
 
 stored_energy_max = (
     date_filtered_df[
@@ -258,12 +296,14 @@ stored_energy_max = (
     .max()
 )
 
+
 change_min = (
     date_filtered_df[
         "change_in_fill_level"
     ]
     .min()
 )
+
 
 change_max = (
     date_filtered_df[
@@ -273,7 +313,6 @@ change_max = (
 )
 
 
-# Protect against missing values.
 capacity_max = (
     float(
         capacity_max
@@ -284,6 +323,7 @@ capacity_max = (
     else 1.0
 )
 
+
 stored_energy_max = (
     float(
         stored_energy_max
@@ -293,6 +333,7 @@ stored_energy_max = (
     )
     else 1.0
 )
+
 
 change_min = (
     float(
@@ -304,6 +345,7 @@ change_min = (
     else -1.0
 )
 
+
 change_max = (
     float(
         change_max
@@ -315,7 +357,6 @@ change_max = (
 )
 
 
-# Avoid identical minimum and maximum values.
 if change_min == change_max:
 
     change_min -= 0.1
@@ -323,11 +364,12 @@ if change_min == change_max:
     change_max += 0.1
 
 
-# Configure the line-chart columns.
+# Sparkline columns
+
 column_config = {
     "Area number":
         st.column_config.NumberColumn(
-            "Area number",
+            "Area",
             width="small"
         ),
 
@@ -336,7 +378,7 @@ column_config = {
             "Filling level",
             y_min=0,
             y_max=1,
-            color="#FF4B4B"
+            color=FILL_COLOR
         ),
 
     "Capacity (TWh)":
@@ -348,40 +390,39 @@ column_config = {
                 * 1.1,
                 1.0
             ),
-            color="#FF4B4B"
+            color=CAPACITY_COLOR
         ),
 
-    "Stored Energy (TWh)":
+    "Stored energy (TWh)":
         st.column_config.LineChartColumn(
-            "Stored Energy (TWh)",
+            "Stored energy (TWh)",
             y_min=0,
             y_max=max(
                 stored_energy_max
                 * 1.1,
                 1.0
             ),
-            color="#FF4B4B"
+            color=STORED_COLOR
         ),
 
-    "Filling level previous week":
+    "Previous week filling":
         st.column_config.LineChartColumn(
-            "Filling level previous week",
+            "Previous week filling",
             y_min=0,
             y_max=1,
-            color="#FF4B4B"
+            color=PREVIOUS_COLOR
         ),
 
-    "Change in filling level":
+    "Change in filling":
         st.column_config.LineChartColumn(
-            "Change in filling level",
+            "Change in filling",
             y_min=change_min,
             y_max=change_max,
-            color="#FF4B4B"
+            color=CHANGE_COLOR
         ),
 }
 
 
-# Display the measurements for the selected date range.
 st.dataframe(
     table_data,
     column_config=column_config,

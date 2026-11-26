@@ -9,10 +9,22 @@ import plotly.graph_objects as go
 
 from scipy.fft import dct, idct
 from sklearn.neighbors import LocalOutlierFactor
+from sklearn.preprocessing import StandardScaler
 
+
+TEMPERATURE_COLOR = "#E7A6B2"
+PRECIPITATION_COLOR = "#AFCFD0"
+UPPER_BOUNDARY_COLOR = "#C8D8C0"
+LOWER_BOUNDARY_COLOR = "#DCC8E3"
+ANOMALY_COLOR = "#D98C8C"
+
+GRID_COLOR = "#EADFD8"
+TEXT_COLOR = "#5C4638"
+BACKGROUND_COLOR = "#FFF7F2"
 
 
 # Load sampled coordinates
+
 with open(
     "data/elspot_coordinates.json",
     "r",
@@ -29,8 +41,6 @@ with open(
     weather_region_coordinates = json.load(file)
 
 
-
-# Download weather data
 @st.cache_data(show_spinner=False)
 def download_weather_summary(
     coordinates,
@@ -42,9 +52,6 @@ def download_weather_summary(
     """
     Download ERA5 weather data from Open-Meteo and return
     hourly averages across all selected locations.
-
-    Locations are pooled into batches to reduce the number
-    of API requests.
     """
 
     url = "https://archive-api.open-meteo.com/v1/archive"
@@ -73,10 +80,16 @@ def download_weather_summary(
 
         params = {
             "latitude": ",".join(
-                map(str, latitudes)
+                map(
+                    str,
+                    latitudes
+                )
             ),
             "longitude": ",".join(
-                map(str, longitudes)
+                map(
+                    str,
+                    longitudes
+                )
             ),
             "start_date": start_date,
             "end_date": end_date,
@@ -88,7 +101,6 @@ def download_weather_summary(
             "timezone": "UTC"
         }
 
-        # Retry if the API rate limit is reached.
         for attempt in range(
             max_retries
         ):
@@ -141,12 +153,18 @@ def download_weather_summary(
             location_df = pd.DataFrame(
                 {
                     "time": pd.to_datetime(
-                        hourly["time"]
+                        hourly[
+                            "time"
+                        ]
                     ),
                     "temperature_2m":
-                        hourly["temperature_2m"],
+                        hourly[
+                            "temperature_2m"
+                        ],
                     "precipitation":
-                        hourly["precipitation"]
+                        hourly[
+                            "precipitation"
+                        ]
                 }
             )
 
@@ -159,7 +177,6 @@ def download_weather_summary(
             ignore_index=True
         )
 
-        # Average all locations in this API batch.
         batch_summary = (
             batch_df
             .groupby(
@@ -191,7 +208,6 @@ def download_weather_summary(
         ignore_index=True
     )
 
-    # Weighted combination of batch averages.
     combined[
         "temperature_sum"
     ] = (
@@ -267,43 +283,56 @@ def download_weather_summary(
     ]
 
 
-
-# Page title
 st.title(
     "Weather Outliers and Anomalies"
 )
 
-st.write(
+st.caption(
     "Analyse temperature and precipitation using "
     "DCT-based SATV/SPC and Local Outlier Factor."
 )
 
 
+# Weather settings
 
-# Area selection
-area_type = st.radio(
-    "Select area type",
-    [
-        "EL",
-        "NO",
-        "VASS"
-    ],
-    horizontal=True
+st.subheader(
+    "Weather settings"
 )
+
+
+setting_col1, setting_col2, setting_col3 = (
+    st.columns(
+        3
+    )
+)
+
+
+with setting_col1:
+
+    area_type = st.selectbox(
+        "Area type",
+        [
+            "EL",
+            "NO",
+            "VASS"
+        ]
+    )
 
 
 if area_type == "EL":
 
-    area_number = st.selectbox(
-        "Select electricity area",
-        [
-            "NO1",
-            "NO2",
-            "NO3",
-            "NO4",
-            "NO5"
-        ]
-    )
+    with setting_col2:
+
+        area_number = st.selectbox(
+            "Area",
+            [
+                "NO1",
+                "NO2",
+                "NO3",
+                "NO4",
+                "NO5"
+            ]
+        )
 
     region_identifier = (
         area_number
@@ -318,14 +347,16 @@ if area_type == "EL":
 
 elif area_type == "VASS":
 
-    vass_number = st.selectbox(
-        "Select VASS region",
-        [
-            1,
-            2,
-            3
-        ]
-    )
+    with setting_col2:
+
+        vass_number = st.selectbox(
+            "Area",
+            [
+                1,
+                2,
+                3
+            ]
+        )
 
     vass_weather_map = {
         1: "East",
@@ -348,10 +379,20 @@ elif area_type == "VASS":
 
 else:
 
-    region_identifier = "Norway"
+    with setting_col2:
 
-    # Balanced national subset from
-    # East, West and North.
+        st.selectbox(
+            "Area",
+            [
+                "Norway"
+            ],
+            disabled=True
+        )
+
+    region_identifier = (
+        "Norway"
+    )
+
     selected_coordinates = []
 
     for coordinates in (
@@ -363,21 +404,41 @@ else:
         )
 
 
+with setting_col3:
 
-# Date selection
-start_date = st.date_input(
-    "Start date",
-    value=pd.to_datetime(
-        "2024-01-01"
+    weather_property = st.selectbox(
+        "Weather property",
+        [
+            "Temperature",
+            "Precipitation"
+        ],
+        index=0
     )
+
+
+date_col1, date_col2 = st.columns(
+    2
 )
 
-end_date = st.date_input(
-    "End date",
-    value=pd.to_datetime(
-        "2024-01-07"
+
+with date_col1:
+
+    start_date = st.date_input(
+        "Start date",
+        value=pd.to_datetime(
+            "2024-01-01"
+        )
     )
-)
+
+
+with date_col2:
+
+    end_date = st.date_input(
+        "End date",
+        value=pd.to_datetime(
+            "2024-01-07"
+        )
+    )
 
 
 if start_date > end_date:
@@ -387,83 +448,6 @@ if start_date > end_date:
     )
 
     st.stop()
-
-
-
-# Download button
-download_weather = st.button(
-    "Download weather data",
-    type="primary"
-)
-
-
-if not download_weather:
-
-    st.info(
-        "Choose a region and date interval, then click "
-        "'Download weather data' to run the analysis."
-    )
-
-    st.stop()
-
-
-with st.spinner(
-    f"Downloading ERA5 weather data for "
-    f"{region_identifier}..."
-):
-
-    try:
-
-        weather_df = download_weather_summary(
-            coordinates=selected_coordinates,
-            start_date=start_date.strftime(
-                "%Y-%m-%d"
-            ),
-            end_date=end_date.strftime(
-                "%Y-%m-%d"
-            ),
-            batch_size=100
-        )
-
-    except Exception as error:
-
-        st.error(
-            f"Weather data could not be downloaded: "
-            f"{error}"
-        )
-
-        st.stop()
-
-
-weather_df["time"] = pd.to_datetime(
-    weather_df["time"]
-)
-
-
-st.success(
-    f"Weather data loaded for {region_identifier}: "
-    f"{len(weather_df)} hourly observations."
-)
-
-
-
-# Weather property selector
-st.subheader(
-    "Analysis settings"
-)
-
-weather_property = st.selectbox(
-    "Weather property",
-    [
-        "Temperature",
-        "Precipitation"
-    ],
-    index=0,
-    help=(
-        "Select which meteorological variable should "
-        "be analysed with SATV/SPC and LOF."
-    )
-)
 
 
 if weather_property == "Temperature":
@@ -476,6 +460,10 @@ if weather_property == "Temperature":
         "Temperature (°C)"
     )
 
+    series_color = (
+        TEMPERATURE_COLOR
+    )
+
 else:
 
     analysis_column = (
@@ -486,8 +474,72 @@ else:
         "Precipitation (mm)"
     )
 
+    series_color = (
+        PRECIPITATION_COLOR
+    )
 
-# Hourly regional average for selected property.
+
+download_weather = st.button(
+    "Load weather data",
+    type="primary"
+)
+
+
+if not download_weather:
+
+    st.info(
+        "Choose an area, weather property, and date interval, "
+        "then load the weather observations."
+    )
+
+    st.stop()
+
+
+with st.spinner(
+    f"Loading ERA5 weather data for "
+    f"{region_identifier}..."
+):
+
+    try:
+
+        weather_df = (
+            download_weather_summary(
+                coordinates=selected_coordinates,
+                start_date=start_date.strftime(
+                    "%Y-%m-%d"
+                ),
+                end_date=end_date.strftime(
+                    "%Y-%m-%d"
+                ),
+                batch_size=100
+            )
+        )
+
+    except Exception as error:
+
+        st.error(
+            "Weather data could not be loaded: "
+            f"{error}"
+        )
+
+        st.stop()
+
+
+weather_df[
+    "time"
+] = pd.to_datetime(
+    weather_df[
+        "time"
+    ]
+)
+
+
+st.success(
+    f"{len(weather_df)} hourly observations loaded "
+    f"for {region_identifier}."
+)
+
+
 hourly_avg = (
     weather_df
     .groupby(
@@ -503,8 +555,6 @@ hourly_avg = (
 )
 
 
-
-# Analysis tabs
 spc_tab, lof_tab = st.tabs(
     [
         "SATV / SPC",
@@ -513,63 +563,88 @@ spc_tab, lof_tab = st.tabs(
 )
 
 
-
 # SATV / SPC
 
 with spc_tab:
 
     st.subheader(
-        f"{weather_property} – SATV and Robust SPC"
+        f"{weather_property} · SATV and Robust SPC"
     )
 
-    st.write(
-        "DCT filtering separates the lower-frequency "
-        "baseline from short-term variation. Robust "
-        "control limits are calculated from the SATV "
-        "component using the median and MAD."
-    )
-
-    frequency_cutoff = st.slider(
-        "DCT frequency cutoff",
-        min_value=5,
-        max_value=200,
-        value=50,
-        step=5
-    )
-
-    n_std = st.slider(
-        "Number of robust standard deviations",
-        min_value=1.0,
-        max_value=5.0,
-        value=3.0,
-        step=0.5
+    st.caption(
+        "DCT filtering estimates the lower-frequency baseline. "
+        "Short-term variation is evaluated using robust "
+        "median and MAD-based control limits."
     )
 
 
-    values = hourly_avg[
-        analysis_column
-    ].to_numpy()
+    control_col1, control_col2 = (
+        st.columns(
+            2
+        )
+    )
 
 
-   
-    # DCT
+    with control_col1:
+
+        frequency_cutoff = st.slider(
+            "DCT frequency cutoff",
+            min_value=5,
+            max_value=min(
+                200,
+                len(
+                    hourly_avg
+                )
+            ),
+            value=min(
+                50,
+                len(
+                    hourly_avg
+                )
+            ),
+            step=5
+        )
+
+
+    with control_col2:
+
+        n_std = st.slider(
+            "Robust standard deviations",
+            min_value=1.0,
+            max_value=5.0,
+            value=3.0,
+            step=0.5
+        )
+
+
+    values = (
+        hourly_avg[
+            analysis_column
+        ]
+        .to_numpy()
+    )
+
+
     coefficients = dct(
         values,
         norm="ortho"
     )
 
 
-    # Low-frequency component.
     low_pass_coefficients = (
         np.zeros_like(
             coefficients
         )
     )
 
+
     cutoff = min(
         frequency_cutoff,
-        len(coefficients)
+        len(
+            coefficients
+        )
     )
+
 
     low_pass_coefficients[
         :cutoff
@@ -584,11 +659,10 @@ with spc_tab:
     )
 
 
-  
-    # SATV
     high_pass_coefficients = (
         coefficients.copy()
     )
+
 
     high_pass_coefficients[
         :cutoff
@@ -601,20 +675,22 @@ with spc_tab:
     )
 
 
-   
-    # Robust SPC limits
     centre = np.median(
         satv
     )
 
+
     mad = np.median(
         np.abs(
-            satv - centre
+            satv
+            - centre
         )
     )
 
+
     robust_std = (
-        1.4826 * mad
+        1.4826
+        * mad
     )
 
 
@@ -624,6 +700,7 @@ with spc_tab:
         * robust_std
     )
 
+
     upper_limit = (
         centre
         + n_std
@@ -631,12 +708,11 @@ with spc_tab:
     )
 
 
-    # Convert residual limits back to
-    # original weather-property scale.
     lower_boundary = (
         seasonal_baseline
         + lower_limit
     )
+
 
     upper_boundary = (
         seasonal_baseline
@@ -644,8 +720,6 @@ with spc_tab:
     )
 
 
-    
-    # Detect flagged observations
     outlier_mask = (
         (satv < lower_limit)
         |
@@ -653,26 +727,33 @@ with spc_tab:
     )
 
 
-    outliers = hourly_avg.loc[
-        outlier_mask
-    ].copy()
+    outliers = (
+        hourly_avg.loc[
+            outlier_mask
+        ]
+        .copy()
+    )
 
 
-  
-    # Plotly SATV / SPC plot
     fig = go.Figure()
 
 
     fig.add_trace(
         go.Scatter(
-            x=hourly_avg["time"],
+            x=hourly_avg[
+                "time"
+            ],
             y=hourly_avg[
                 analysis_column
             ],
             mode="lines",
             name=weather_property,
+            line=dict(
+                color=series_color,
+                width=2.5
+            ),
             hovertemplate=(
-                "%{x|%d %b %Y %H:%M}"
+                "<b>%{x|%d %b %Y %H:%M}</b>"
                 "<br>Value: %{y:.2f}"
                 "<extra></extra>"
             )
@@ -682,12 +763,21 @@ with spc_tab:
 
     fig.add_trace(
         go.Scatter(
-            x=hourly_avg["time"],
+            x=hourly_avg[
+                "time"
+            ],
             y=upper_boundary,
             mode="lines",
             name="Upper SPC boundary",
             line=dict(
-                dash="dash"
+                color=UPPER_BOUNDARY_COLOR,
+                dash="dash",
+                width=1.8
+            ),
+            hovertemplate=(
+                "<b>%{x|%d %b %Y %H:%M}</b>"
+                "<br>Upper boundary: %{y:.2f}"
+                "<extra></extra>"
             )
         )
     )
@@ -695,12 +785,21 @@ with spc_tab:
 
     fig.add_trace(
         go.Scatter(
-            x=hourly_avg["time"],
+            x=hourly_avg[
+                "time"
+            ],
             y=lower_boundary,
             mode="lines",
             name="Lower SPC boundary",
             line=dict(
-                dash="dash"
+                color=LOWER_BOUNDARY_COLOR,
+                dash="dash",
+                width=1.8
+            ),
+            hovertemplate=(
+                "<b>%{x|%d %b %Y %H:%M}</b>"
+                "<br>Lower boundary: %{y:.2f}"
+                "<extra></extra>"
             )
         )
     )
@@ -708,17 +807,20 @@ with spc_tab:
 
     fig.add_trace(
         go.Scatter(
-            x=outliers["time"],
+            x=outliers[
+                "time"
+            ],
             y=outliers[
                 analysis_column
             ],
             mode="markers",
             name="Flagged observations",
             marker=dict(
-                size=8
+                color=ANOMALY_COLOR,
+                size=9
             ),
             hovertemplate=(
-                "%{x|%d %b %Y %H:%M}"
+                "<b>%{x|%d %b %Y %H:%M}</b>"
                 "<br>Flagged value: %{y:.2f}"
                 "<extra></extra>"
             )
@@ -728,30 +830,64 @@ with spc_tab:
 
     fig.update_layout(
         title=(
-            f"Average {region_identifier} "
-            f"{weather_property} with Robust SPC Limits"
+            f"{weather_property} with Robust SPC "
+            f"· {region_identifier}"
         ),
-        xaxis_title="Time",
+        xaxis_title=None,
         yaxis_title=y_label,
         hovermode="x unified",
-        height=600
+        height=560,
+        paper_bgcolor=BACKGROUND_COLOR,
+        plot_bgcolor=BACKGROUND_COLOR,
+        font=dict(
+            color=TEXT_COLOR
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="right",
+            x=1
+        ),
+        margin=dict(
+            l=40,
+            r=20,
+            t=70,
+            b=35
+        )
+    )
+
+
+    fig.update_xaxes(
+        showgrid=False,
+        zeroline=False
+    )
+
+
+    fig.update_yaxes(
+        gridcolor=GRID_COLOR,
+        zeroline=False
     )
 
 
     st.plotly_chart(
         fig,
-        use_container_width=True
+        use_container_width=True,
+        config={
+            "displaylogo":
+                False
+        }
     )
 
 
-    
-    # SPC metrics
-    col1, col2, col3 = st.columns(
-        3
+    metric_col1, metric_col2, metric_col3 = (
+        st.columns(
+            3
+        )
     )
 
 
-    col1.metric(
+    metric_col1.metric(
         "Flagged observations",
         int(
             outlier_mask.sum()
@@ -759,90 +895,221 @@ with spc_tab:
     )
 
 
-    col2.metric(
+    metric_col2.metric(
         "Flagged percentage",
         f"{outlier_mask.mean() * 100:.2f}%"
     )
 
 
-    col3.metric(
+    metric_col3.metric(
         "Robust scale",
         f"{robust_std:.3f}"
     )
 
 
+    if not outliers.empty:
+
+        with st.expander(
+            "Show flagged observations"
+        ):
+
+            flagged_table = (
+                outliers[
+                    [
+                        "time",
+                        analysis_column
+                    ]
+                ]
+                .copy()
+            )
+
+
+            flagged_table[
+                "SATV"
+            ] = (
+                satv[
+                    outlier_mask
+                ]
+            )
+
+
+            flagged_table = (
+                flagged_table
+                .rename(
+                    columns={
+                        analysis_column:
+                            weather_property
+                    }
+                )
+            )
+
+
+            st.dataframe(
+                flagged_table,
+                use_container_width=True
+            )
+
 
 # LOF
+
 with lof_tab:
 
     st.subheader(
-        f"{weather_property} – Local Outlier Factor"
-    )
-
-    st.write(
-        "Local Outlier Factor compares each observation "
-        "with nearby observations in feature space to "
-        "identify unusual values."
+        f"{weather_property} · Local Outlier Factor"
     )
 
 
-    contamination = st.slider(
-        "Expected anomaly proportion",
-        min_value=0.001,
-        max_value=0.05,
-        value=0.01,
-        step=0.001
+    st.caption(
+        "LOF identifies unusual observations using both "
+        "the weather value and its hour-to-hour change."
     )
 
 
-    lof_values = (
-        hourly_avg[
+    control_col1, control_col2 = (
+        st.columns(
+            2
+        )
+    )
+
+
+    with control_col1:
+
+        contamination = st.slider(
+            "Expected anomaly proportion",
+            min_value=0.001,
+            max_value=0.05,
+            value=0.01,
+            step=0.001
+        )
+
+
+    with control_col2:
+
+        max_neighbors = max(
+            2,
+            min(
+                50,
+                len(
+                    hourly_avg
+                ) - 1
+            )
+        )
+
+
+        default_neighbors = min(
+            20,
+            max_neighbors
+        )
+
+
+        n_neighbors = st.slider(
+            "Number of neighbours",
+            min_value=2,
+            max_value=max_neighbors,
+            value=default_neighbors,
+            step=1
+        )
+
+
+    lof_df = (
+        hourly_avg.copy()
+    )
+
+
+    lof_df[
+        "change"
+    ] = (
+        lof_df[
+            analysis_column
+        ]
+        .diff()
+    )
+
+
+    lof_df = (
+        lof_df
+        .dropna()
+        .reset_index(
+            drop=True
+        )
+    )
+
+
+    lof_features = (
+        lof_df[
             [
-                analysis_column
+                analysis_column,
+                "change"
             ]
         ]
         .to_numpy()
     )
 
 
-   
-    # LOF model
+    scaler = StandardScaler()
+
+
+    scaled_features = (
+        scaler.fit_transform(
+            lof_features
+        )
+    )
+
+
     lof = LocalOutlierFactor(
+        n_neighbors=n_neighbors,
         contamination=contamination
     )
 
 
     labels = lof.fit_predict(
-        lof_values
+        scaled_features
     )
 
 
-    anomaly_mask = (
+    lof_df[
+        "lof_score"
+    ] = (
+        -lof.negative_outlier_factor_
+    )
+
+
+    lof_df[
+        "is_anomaly"
+    ] = (
         labels == -1
     )
 
 
-    anomalies = hourly_avg.loc[
-        anomaly_mask
-    ].copy()
+    anomalies = (
+        lof_df[
+            lof_df[
+                "is_anomaly"
+            ]
+        ]
+        .copy()
+    )
 
-
-  
-    # Plotly LOF plot
 
     fig = go.Figure()
 
 
     fig.add_trace(
         go.Scatter(
-            x=hourly_avg["time"],
-            y=hourly_avg[
+            x=lof_df[
+                "time"
+            ],
+            y=lof_df[
                 analysis_column
             ],
             mode="lines",
             name=weather_property,
+            line=dict(
+                color=series_color,
+                width=2.5
+            ),
             hovertemplate=(
-                "%{x|%d %b %Y %H:%M}"
+                "<b>%{x|%d %b %Y %H:%M}</b>"
                 "<br>Value: %{y:.2f}"
                 "<extra></extra>"
             )
@@ -852,18 +1119,29 @@ with lof_tab:
 
     fig.add_trace(
         go.Scatter(
-            x=anomalies["time"],
+            x=anomalies[
+                "time"
+            ],
             y=anomalies[
                 analysis_column
             ],
             mode="markers",
             name="LOF anomalies",
             marker=dict(
-                size=9
+                color=ANOMALY_COLOR,
+                size=10
             ),
+            customdata=anomalies[
+                [
+                    "change",
+                    "lof_score"
+                ]
+            ],
             hovertemplate=(
-                "%{x|%d %b %Y %H:%M}"
-                "<br>Anomaly: %{y:.2f}"
+                "<b>%{x|%d %b %Y %H:%M}</b>"
+                "<br>Value: %{y:.2f}"
+                "<br>Change: %{customdata[0]:.2f}"
+                "<br>LOF score: %{customdata[1]:.2f}"
                 "<extra></extra>"
             )
         )
@@ -872,37 +1150,120 @@ with lof_tab:
 
     fig.update_layout(
         title=(
-            f"Average {region_identifier} "
-            f"{weather_property} with LOF Anomalies"
+            f"{weather_property} with LOF Anomalies "
+            f"· {region_identifier}"
         ),
-        xaxis_title="Time",
+        xaxis_title=None,
         yaxis_title=y_label,
         hovermode="x unified",
-        height=600
+        height=560,
+        paper_bgcolor=BACKGROUND_COLOR,
+        plot_bgcolor=BACKGROUND_COLOR,
+        font=dict(
+            color=TEXT_COLOR
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="right",
+            x=1
+        ),
+        margin=dict(
+            l=40,
+            r=20,
+            t=70,
+            b=35
+        )
+    )
+
+
+    fig.update_xaxes(
+        showgrid=False,
+        zeroline=False
+    )
+
+
+    fig.update_yaxes(
+        gridcolor=GRID_COLOR,
+        zeroline=False
     )
 
 
     st.plotly_chart(
         fig,
-        use_container_width=True
+        use_container_width=True,
+        config={
+            "displaylogo":
+                False
+        }
     )
 
 
-    # LOF metrics
-    col1, col2 = st.columns(
-        2
-    )
-
-
-    col1.metric(
-        "Detected anomalies",
-        int(
-            anomaly_mask.sum()
+    metric_col1, metric_col2, metric_col3 = (
+        st.columns(
+            3
         )
     )
 
 
-    col2.metric(
-        "Anomaly percentage",
-        f"{anomaly_mask.mean() * 100:.2f}%"
+    metric_col1.metric(
+        "Detected anomalies",
+        int(
+            lof_df[
+                "is_anomaly"
+            ]
+            .sum()
+        )
     )
+
+
+    metric_col2.metric(
+        "Anomaly percentage",
+        (
+            f"{lof_df['is_anomaly'].mean() * 100:.2f}%"
+        )
+    )
+
+
+    metric_col3.metric(
+        "Maximum LOF score",
+        f"{lof_df['lof_score'].max():.2f}"
+    )
+
+
+    if not anomalies.empty:
+
+        with st.expander(
+            "Show detected anomalies"
+        ):
+
+            anomaly_table = (
+                anomalies[
+                    [
+                        "time",
+                        analysis_column,
+                        "change",
+                        "lof_score"
+                    ]
+                ]
+                .copy()
+                .rename(
+                    columns={
+                        analysis_column:
+                            weather_property,
+
+                        "change":
+                            "Hourly change",
+
+                        "lof_score":
+                            "LOF score"
+                    }
+                )
+            )
+
+
+            st.dataframe(
+                anomaly_table,
+                use_container_width=True
+            )

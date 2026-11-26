@@ -1,12 +1,14 @@
 import streamlit as st
 
-# Configure Streamlit Page
+
 st.set_page_config(
     page_title="ReservoirScope",
     layout="wide"
 )
 
+
 # Define pages
+
 home_page = st.Page(
     "home.py",
     title="Home",
@@ -58,7 +60,22 @@ info_page = st.Page(
     title="Project Information"
 )
 
-# Group pages logically
+
+# Sidebar information
+
+with st.sidebar:
+
+    st.markdown(
+        "### ReservoirScope"
+    )
+
+    st.caption(
+        "Norwegian reservoir analytics and forecasting"
+    )
+
+
+# Navigation
+
 navigation = st.navigation(
     {
         "Overview": [
@@ -88,5 +105,6 @@ navigation = st.navigation(
     },
     position="sidebar"
 )
+
 
 navigation.run()

@@ -1,5 +1,9 @@
 import streamlit as st
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+import numpy as np
+import pandas as pd
 
 from scipy.signal import spectrogram
 from statsmodels.tsa.seasonal import STL
@@ -7,49 +11,86 @@ from statsmodels.tsa.seasonal import STL
 from nve_api import load_nve_data
 
 
+OBSERVED_COLOR = "#C7D9E8"
+TREND_COLOR = "#DCC8E3"
+SEASONAL_COLOR = "#F3C7A6"
+RESIDUAL_COLOR = "#E7A6B2"
+
+GRID_COLOR = "#EADFD8"
+TEXT_COLOR = "#5C4638"
+BACKGROUND_COLOR = "#FFF7F2"
+
+
 st.title("Seasonal and Frequency Analysis")
 
-st.write(
+st.caption(
     "Explore seasonal patterns and frequency behaviour in "
     "Norwegian reservoir filling levels."
 )
 
 
-
 # Load reservoir data
+
 reservoir_df = load_nve_data()
 
 
+# Analysis settings
 
-# Area selection
-area_type = st.radio(
-    "Select area type",
-    ["EL", "NO", "VASS"],
-    horizontal=True
+st.subheader(
+    "Analysis settings"
+)
+
+area_col1, area_col2 = st.columns(
+    2
 )
 
 
-area_df = reservoir_df[
-    reservoir_df["area_type"] == area_type
-].copy()
+with area_col1:
+
+    area_type = st.selectbox(
+        "Area type",
+        [
+            "EL",
+            "NO",
+            "VASS"
+        ]
+    )
+
+
+area_df = (
+    reservoir_df[
+        reservoir_df[
+            "area_type"
+        ]
+        == area_type
+    ]
+    .copy()
+)
 
 
 area_numbers = sorted(
-    area_df["area_number"]
+    area_df[
+        "area_number"
+    ]
     .dropna()
     .unique()
 )
 
 
-area_number = st.selectbox(
-    "Select area number",
-    area_numbers
-)
+with area_col2:
+
+    area_number = st.selectbox(
+        "Area",
+        area_numbers
+    )
 
 
 selected_df = (
     area_df[
-        area_df["area_number"] == area_number
+        area_df[
+            "area_number"
+        ]
+        == area_number
     ][
         [
             "date",
@@ -57,7 +98,9 @@ selected_df = (
         ]
     ]
     .dropna()
-    .sort_values("date")
+    .sort_values(
+        "date"
+    )
 )
 
 
@@ -67,8 +110,8 @@ st.caption(
 )
 
 
-
 # Analysis tabs
+
 stl_tab, spectrogram_tab = st.tabs(
     [
         "STL Decomposition",
@@ -77,64 +120,80 @@ stl_tab, spectrogram_tab = st.tabs(
 )
 
 
+# STL decomposition
 
-# STL TAB
 with stl_tab:
 
     st.subheader(
         "STL Decomposition"
     )
 
-    st.write(
-        "STL separates reservoir filling level into trend, "
-        "seasonal, and residual components."
-    )
-
-
-    seasonal = st.slider(
-        "Seasonal smoother",
-        min_value=7,
-        max_value=105,
-        value=53,
-        step=2
-    )
-
-
     st.caption(
-        "Smaller values allow the seasonal pattern to vary more over time; "
-        "larger values produce a smoother and more stable seasonal component."
+        "Separate reservoir filling into observed, trend, "
+        "seasonal, and residual components. "
+        "A 52-week period approximates one calendar year."
     )
 
 
-    trend = st.slider(
-        "Trend smoother",
-        min_value=53,
-        max_value=209,
-        value=105,
-        step=2
+    control_col1, control_col2 = st.columns(
+        2
     )
 
 
-    st.caption(
-        "Smaller values make the trend more responsive to short-term changes; "
-        "larger values produce a smoother long-term trend."
-    )
+    with control_col1:
+
+        seasonal = st.slider(
+            "Seasonal smoother",
+            min_value=7,
+            max_value=51,
+            value=13,
+            step=2
+        )
+
+
+    with control_col2:
+
+        trend = st.slider(
+            "Trend smoother (weeks)",
+            min_value=53,
+            max_value=157,
+            value=81,
+            step=2
+        )
 
 
     robust = st.checkbox(
-        "Use robust STL fitting",
+        "Use robust fitting",
         value=True
+    )
+
+
+    st.caption(
+        "Smaller smoother values allow faster changes, while "
+        "larger values produce smoother components."
     )
 
 
     series = (
         selected_df
-        .set_index("date")["fill_level"]
+        .set_index(
+            "date"
+        )[
+            "fill_level"
+        ]
         .sort_index()
     )
 
 
     try:
+
+        if len(series) < 104:
+
+            raise ValueError(
+                "At least 104 weekly observations are required "
+                "for the STL decomposition."
+            )
+
 
         stl = STL(
             series,
@@ -144,173 +203,354 @@ with stl_tab:
             robust=robust
         )
 
+
         result = stl.fit()
 
 
-       
-        # Interactive Plotly STL figure
-        stl_fig = go.Figure()
+        decomposition_df = pd.DataFrame(
+            {
+                "Observed":
+                    series,
 
+                "Trend":
+                    result.trend,
 
-        stl_fig.add_trace(
-            go.Scatter(
-                x=series.index,
-                y=result.observed,
-                mode="lines",
-                name="Observed",
-                hovertemplate=(
-                    "%{x|%d %b %Y}"
-                    "<br>Observed: %{y:.3f}"
-                    "<extra></extra>"
-                )
-            )
+                "Seasonal":
+                    result.seasonal,
+
+                "Residual":
+                    result.resid
+            }
         )
 
 
-        stl_fig.add_trace(
-            go.Scatter(
-                x=series.index,
-                y=result.trend,
-                mode="lines",
-                name="Trend",
-                hovertemplate=(
-                    "%{x|%d %b %Y}"
-                    "<br>Trend: %{y:.3f}"
-                    "<extra></extra>"
-                )
-            )
+        stl_fig = make_subplots(
+            rows=4,
+            cols=1,
+            shared_xaxes=True,
+            vertical_spacing=0.04,
+            subplot_titles=[
+                "Observed",
+                "Trend",
+                "Seasonal",
+                "Residual"
+            ]
         )
 
 
-        stl_fig.add_trace(
-            go.Scatter(
-                x=series.index,
-                y=result.seasonal,
-                mode="lines",
-                name="Seasonal",
-                hovertemplate=(
-                    "%{x|%d %b %Y}"
-                    "<br>Seasonal: %{y:.3f}"
-                    "<extra></extra>"
-                )
-            )
-        )
+        components = [
+            "Observed",
+            "Trend",
+            "Seasonal",
+            "Residual"
+        ]
 
 
-        stl_fig.add_trace(
-            go.Scatter(
-                x=series.index,
-                y=result.resid,
-                mode="lines",
-                name="Residual",
-                hovertemplate=(
-                    "%{x|%d %b %Y}"
-                    "<br>Residual: %{y:.3f}"
-                    "<extra></extra>"
-                )
+        component_colors = {
+            "Observed":
+                OBSERVED_COLOR,
+
+            "Trend":
+                TREND_COLOR,
+
+            "Seasonal":
+                SEASONAL_COLOR,
+
+            "Residual":
+                RESIDUAL_COLOR
+        }
+
+
+        for row_number, component in enumerate(
+            components,
+            start=1
+        ):
+
+            stl_fig.add_trace(
+                go.Scatter(
+                    x=decomposition_df.index,
+                    y=decomposition_df[
+                        component
+                    ],
+                    mode="lines",
+                    name=component,
+                    showlegend=False,
+                    line=dict(
+                        color=component_colors[
+                            component
+                        ],
+                        width=2.5
+                    ),
+                    hovertemplate=(
+                        "<b>%{x|%d %b %Y}</b>"
+                        f"<br>{component}: "
+                        "%{y:.3f}"
+                        "<extra></extra>"
+                    )
+                ),
+                row=row_number,
+                col=1
             )
+
+
+            stl_fig.update_yaxes(
+                title_text=component,
+                row=row_number,
+                col=1
+            )
+
+
+        stl_fig.update_xaxes(
+            title_text="Observation date",
+            row=4,
+            col=1
         )
 
 
         stl_fig.update_layout(
             title=(
-                f"STL Decomposition – "
-                f"{area_type} {area_number}"
+                "Reservoir Filling · STL Decomposition "
+                f"· {area_type} {area_number}"
             ),
-            xaxis_title="Date",
-            yaxis_title="Component value",
+            height=850,
             hovermode="x unified",
-            height=650
+            paper_bgcolor=BACKGROUND_COLOR,
+            plot_bgcolor=BACKGROUND_COLOR,
+            font=dict(
+                color=TEXT_COLOR
+            ),
+            margin=dict(
+                l=70,
+                r=30,
+                t=80,
+                b=50
+            )
         )
 
 
         stl_fig.update_xaxes(
-            rangeslider_visible=True
+            showgrid=False,
+            zeroline=False
+        )
+
+
+        stl_fig.update_yaxes(
+            gridcolor=GRID_COLOR,
+            zeroline=False
         )
 
 
         st.plotly_chart(
             stl_fig,
-            use_container_width=True
+            use_container_width=True,
+            config={
+                "displaylogo":
+                    False
+            }
+        )
+
+
+        reconstruction = (
+            decomposition_df[
+                "Trend"
+            ]
+            + decomposition_df[
+                "Seasonal"
+            ]
+            + decomposition_df[
+                "Residual"
+            ]
+        )
+
+
+        max_reconstruction_error = (
+            (
+                decomposition_df[
+                    "Observed"
+                ]
+                - reconstruction
+            )
+            .abs()
+            .max()
+        )
+
+
+        metric_col1, metric_col2 = st.columns(
+            2
+        )
+
+
+        metric_col1.metric(
+            "Weekly observations",
+            f"{len(series):,}"
+        )
+
+
+        metric_col2.metric(
+            "Maximum reconstruction error",
+            f"{max_reconstruction_error:.2e}"
+        )
+
+
+        st.caption(
+            "Components use filling fractions, so 0.1 corresponds "
+            "to ten percentage points."
         )
 
 
     except ValueError as error:
 
-        st.error(
-            f"STL analysis could not be completed: {error}"
+        st.warning(
+            str(error)
         )
 
 
+# Spectrogram
 
-# SPECTROGRAM TAB
 with spectrogram_tab:
 
     st.subheader(
         "Spectrogram"
     )
 
-    st.write(
-        "The spectrogram shows how the frequency structure "
-        "of reservoir filling levels changes over time."
+
+    st.caption(
+        "Inspect how the strength of recurring reservoir variation "
+        "changes over time. Longer windows improve frequency resolution "
+        "but reduce time resolution."
     )
 
 
-    window_length = st.slider(
-        "Window length",
-        min_value=26,
-        max_value=208,
-        value=104,
-        step=13
+    max_window = min(
+        208,
+        len(
+            selected_df
+        )
     )
 
 
-    max_overlap = max(
-        0,
-        window_length - 1
+    if max_window < 52:
+
+        st.warning(
+            "Not enough observations are available "
+            "for spectrogram analysis."
+        )
+
+        st.stop()
+
+
+    control_col1, control_col2 = st.columns(
+        2
     )
 
 
-    window_overlap = st.slider(
-        "Window overlap",
-        min_value=0,
-        max_value=max_overlap,
-        value=min(
-            52,
-            max_overlap
-        ),
-        step=1
+    with control_col1:
+
+        window_length = st.slider(
+            "Window length (weeks)",
+            min_value=52,
+            max_value=max_window,
+            value=min(
+                104,
+                max_window
+            ),
+            step=13
+        )
+
+
+    with control_col2:
+
+        window_overlap = st.slider(
+            "Window overlap (weeks)",
+            min_value=0,
+            max_value=window_length - 1,
+            value=min(
+                78,
+                window_length - 1
+            ),
+            step=1
+        )
+
+
+    st.caption(
+        "A longer window improves frequency resolution, "
+        "while greater overlap produces more closely spaced "
+        "time windows."
     )
 
 
-    values = (
-        selected_df["fill_level"]
-        .to_numpy()
+    spectrum_series = (
+        selected_df
+        .set_index(
+            "date"
+        )[
+            "fill_level"
+        ]
+        .sort_index()
     )
 
 
-    frequencies, times, power = spectrogram(
-        values,
-        fs=1,
-        nperseg=window_length,
-        noverlap=window_overlap
+    values = spectrum_series.to_numpy(
+        dtype=float
     )
 
 
-   
-    # Interactive Plotly heatmap
+    samples_per_year = (
+        365.25 / 7
+    )
+
+
+    frequencies, elapsed_years, power_density = (
+        spectrogram(
+            values,
+            fs=samples_per_year,
+            window="hann",
+            nperseg=window_length,
+            noverlap=window_overlap,
+            detrend="linear",
+            scaling="density",
+            mode="psd"
+        )
+    )
+
+
+    window_dates = (
+        spectrum_series.index[
+            0
+        ]
+        + pd.to_timedelta(
+            elapsed_years * 365.25,
+            unit="D"
+        )
+    )
+
+
+    power_db = (
+        10
+        * np.log10(
+            np.maximum(
+                power_density,
+                np.finfo(
+                    float
+                ).tiny
+            )
+        )
+    )
+
+
     spectrogram_fig = go.Figure(
         data=go.Heatmap(
-            x=times,
+            x=window_dates,
             y=frequencies,
-            z=power,
+            z=power_db,
+            colorscale="Viridis",
             colorbar=dict(
-                title="Power"
+                title="Power density (dB)"
             ),
             hovertemplate=(
-                "Time index: %{x:.1f} weeks"
-                "<br>Frequency: %{y:.4f} cycles/week"
-                "<br>Power: %{z:.6f}"
+                "<b>%{x|%d %b %Y}</b>"
+                "<br>Frequency: %{y:.2f} cycles/year"
+                "<br>Power density: %{z:.2f} dB"
                 "<extra></extra>"
             )
         )
@@ -319,16 +559,90 @@ with spectrogram_tab:
 
     spectrogram_fig.update_layout(
         title=(
-            "Reservoir Filling Spectrogram – "
-            f"{area_type} {area_number}"
+            "Reservoir Filling Spectrogram "
+            f"· {area_type} {area_number}"
         ),
-        xaxis_title="Time index (weeks)",
-        yaxis_title="Frequency (cycles per week)",
-        height=650
+        xaxis_title="Window centre date",
+        yaxis_title="Frequency (cycles per year)",
+        height=600,
+        paper_bgcolor=BACKGROUND_COLOR,
+        plot_bgcolor=BACKGROUND_COLOR,
+        font=dict(
+            color=TEXT_COLOR
+        ),
+        margin=dict(
+            l=60,
+            r=40,
+            t=70,
+            b=45
+        )
+    )
+
+
+    spectrogram_fig.update_xaxes(
+        showgrid=False,
+        zeroline=False
+    )
+
+
+    spectrogram_fig.update_yaxes(
+        gridcolor=GRID_COLOR,
+        zeroline=False
     )
 
 
     st.plotly_chart(
         spectrogram_fig,
-        use_container_width=True
+        use_container_width=True,
+        config={
+            "displaylogo":
+                False
+        }
+    )
+
+
+    number_of_windows = len(
+        window_dates
+    )
+
+
+    if len(frequencies) > 1:
+
+        frequency_resolution = (
+            frequencies[
+                1
+            ]
+            - frequencies[
+                0
+            ]
+        )
+
+    else:
+
+        frequency_resolution = float(
+            "nan"
+        )
+
+
+    metric_col1, metric_col2 = st.columns(
+        2
+    )
+
+
+    metric_col1.metric(
+        "Analysis windows",
+        number_of_windows
+    )
+
+
+    metric_col2.metric(
+        "Frequency resolution",
+        f"{frequency_resolution:.2f} cycles/year"
+    )
+
+
+    st.info(
+        "A frequency near 1 cycle per year corresponds to an "
+        "annual reservoir pattern. Higher frequencies represent "
+        "shorter recurring cycles."
     )

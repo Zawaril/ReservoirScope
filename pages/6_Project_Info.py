@@ -1,17 +1,16 @@
 import streamlit as st
 
 
-st.title("About ReservoirScope")
+st.title("Project Information")
 
 st.write(
     """
-    ReservoirScope is an interactive data analytics application developed
-    as part of the IND320 – Data to Decision course.
+    ReservoirScope is an interactive data analytics and forecasting
+    application developed for the IND320 – Data to Decision course.
 
-    The project explores Norwegian reservoir data, cross-border
-    electricity transmission data, and historical weather data using
-    Python, Pandas, Matplotlib, Streamlit, Spark, Cassandra, MongoDB,
-    GeoPandas, SciPy, scikit-learn, statsmodels, and GitHub.
+    The project combines Norwegian reservoir statistics with electricity
+    transmission, historical weather, geographical analysis, anomaly
+    detection, correlation analysis, and reservoir forecasting.
     """
 )
 
@@ -20,148 +19,58 @@ st.header("Project Objective")
 
 st.write(
     """
-    The purpose of ReservoirScope is to make Norwegian reservoir,
-    electricity transmission, and weather data easier to explore and
-    understand through interactive visualisation and analysis.
+    The purpose of ReservoirScope is to make Norwegian reservoir data
+    easier to explore and analyse by combining several relevant data
+    sources in one interactive Streamlit application.
 
-    The application allows users to inspect reservoir observations,
-    compare reservoir measurements, explore geographical areas,
-    analyse cross-border electricity flows involving Norway, and
-    investigate weather outliers and seasonal reservoir behaviour.
-    """
-)
-
-
-st.header("Features")
-
-st.markdown(
-    """
-    - Retrieve reservoir data directly from the NVE Magasinstatistikk API
-    - Rename Norwegian variables to descriptive English labels
-    - Explore reservoir measurements in tabular form
-    - Select geographical area types using EL, NO, and VASS
-    - Explore the area numbers associated with each area type
-    - Display first-month data series using Streamlit line-chart columns
-    - Select individual reservoir variables using a drop-down menu
-    - Filter reservoir observations by month range
-    - Compare multiple reservoir variables using Min-Max normalisation
-    - Handle constant variables during normalisation
-    - Retrieve cross-border electricity transmission data from ENTSO-E
-    - Store electricity transmission data in Cassandra using Spark
-    - Process relevant transmission data using Spark
-    - Store prepared data in MongoDB
-    - Use MongoDB data in the Streamlit application
-    - Cache API data loading for improved application performance
-    - Retrieve historical ERA5 weather data directly from Open-Meteo
-    - Analyse weather for EL, NO, and VASS geographical selections
-    - Detect precipitation outliers using DCT and robust SPC limits
-    - Detect temperature anomalies using Local Outlier Factor
-    - Decompose reservoir filling levels using STL
-    - Analyse reservoir frequency behaviour using spectrograms
-    """
-)
-
-
-st.header("Technologies Used")
-
-st.markdown(
-    """
-    - **Python** – application development
-    - **Pandas** – data processing and preprocessing
-    - **Matplotlib** – data visualisation
-    - **Streamlit** – interactive web application
-    - **NVE API** – Norwegian reservoir statistics
-    - **ENTSO-E API** – European cross-border electricity transmission data
-    - **Open-Meteo API** – historical ERA5 weather data
-    - **GeoPandas** – geographical polygon and coordinate processing
-    - **SciPy** – DCT and spectrogram analysis
-    - **scikit-learn** – Local Outlier Factor anomaly detection
-    - **statsmodels** – STL decomposition
-    - **Apache Spark** – distributed data processing
-    - **Apache Cassandra** – local storage of transmission data
-    - **MongoDB Atlas** – remote curated-data storage
-    - **Jupyter Notebook** – analysis and project documentation
-    - **GitHub** – version control and source-code hosting
+    The application supports exploratory analysis, geographical
+    visualisation, weather analysis, correlation analysis, and
+    configurable short-term reservoir forecasting.
     """
 )
 
 
 st.header("Data Sources")
 
-st.write(
+st.markdown(
     """
-    Reservoir data is retrieved directly from the NVE
-    Magasinstatistikk API.
+    - **NVE Magasinstatistikk API** – reservoir filling levels,
+      capacity, stored energy, previous-week filling level, and
+      weekly changes
 
-    The NVE dataset contains reservoir observations from different
-    geographical areas, including fill level, storage capacity,
-    stored energy, previous-week fill level, and changes in fill level.
+    - **ENTSO-E Transparency Platform** – cross-border
+      electricity-transmission data
 
-    The application supports the NVE area types EL, NO, and VASS and
-    allows users to explore the area numbers associated with each type.
+    - **Open-Meteo ERA5** – historical temperature and precipitation
 
-    Cross-border electricity transmission data is obtained from the
-    ENTSO-E Transparency Platform. This data is used to analyse
-    electricity flowing into and out of Norway.
-    """
-)
-
-st.write(
-    """
-    Historical hourly temperature and precipitation data is retrieved
-    from the Open-Meteo Historical Weather API using the ERA5 model.
-
-    NVE geographical polygon data is used to define Norwegian
-    electricity bidding areas and weather regions. Random locations
-    sampled inside these polygons are used for the weather analysis.
+    - **Norges Bank** – EUR/NOK and USD/NOK exchange rates
     """
 )
 
 
-st.header("Data Processing")
+st.header("Main Features")
 
-st.write(
+st.markdown(
     """
-    Reservoir data is retrieved from the NVE API and converted into a
-    Pandas DataFrame.
-
-    The original Norwegian column names are translated into English,
-    and observation dates are converted into datetime format.
-
-    Users can select geographical area types and associated area
-    numbers before exploring the reservoir measurements.
-
-    When all measurement variables are displayed together, Min-Max
-    normalisation is applied to make variables with different numerical
-    scales easier to compare.
-
-    Variables with constant values are assigned a normalised value of
-    0.5 for visualisation purposes.
-
-    ENTSO-E electricity transmission data is stored in Cassandra using
-    Spark. Relevant fields are extracted and processed using Spark
-    before the curated data is transferred to MongoDB for use in the
-    Streamlit application.
-    """
-)
-
-st.write(
-    """
-    For weather analysis, geographical polygons are projected before
-    random locations are sampled inside each area. The sampled
-    coordinates are converted to latitude and longitude for use with
-    the Open-Meteo API.
-
-    Weather locations are pooled in batches when requesting ERA5
-    temperature and precipitation data. The downloaded observations are
-    averaged across the selected locations before statistical analysis.
-
-    Precipitation is analysed using the Discrete Cosine Transform and
-    robust Statistical Process Control boundaries. Temperature
-    anomalies are detected using Local Outlier Factor.
-
-    Reservoir filling-level data is further analysed using STL
-    decomposition and spectrogram analysis.
+    - Retrieve reservoir statistics directly from the NVE API
+    - Explore EL, NO, and VASS reservoir regions
+    - Visualise reservoir measurements interactively with Plotly
+    - Explore Norwegian cross-border electricity transmission
+    - Display NVE GeoJSON regions on an interactive map
+    - Display saved weather observations geographically where available
+    - Reuse selected areas and timeframes between pages using
+      `st.session_state`
+    - Analyse seasonal reservoir behaviour using STL decomposition
+    - Explore frequency behaviour using spectrograms
+    - Analyse temperature and precipitation using DCT-based
+      seasonally adjusted variation and robust SPC
+    - Detect weather anomalies using Local Outlier Factor
+    - Explore sliding-window correlation between reservoir filling
+      and weather variables
+    - Forecast future reservoir filling using River
+    - Configure training history, lag count, and forecast horizon
+    - Include optional weather and exchange-rate scenario variables
+    - Display forecasts using interactive and animated Plotly charts
     """
 )
 
@@ -170,56 +79,195 @@ st.header("Application Structure")
 
 st.markdown(
     """
-    ReservoirScope contains pages for:
+    ReservoirScope is organised into the following navigation groups:
 
-    1. **Home** – introduction to the project
-    2. **Reservoir Data** – NVE API data and reservoir measurements
-    3. **Reservoir Visualisation** – interactive reservoir time-series exploration
-    4. **Electricity Transmission** – ENTSO-E and MongoDB analysis
-    5. **Seasonal Analysis** – STL decomposition and spectrogram analysis
-    6. **Weather Outliers and Anomalies** – precipitation SPC and temperature LOF analysis
-    7. **Project Information** – project overview and documentation
+    **Overview**
+    - Home
+    - Interactive Map
+    - Reservoir Data
+
+    **Exploration**
+    - Reservoir Visualisation
+    - Electricity Transmission
+    - Seasonal Analysis
+
+    **Data Quality & Relationships**
+    - Weather Analysis
+    - Weather & Reservoir Correlation
+
+    **Prediction**
+    - Reservoir Forecasting
+
+    **Project**
+    - Project Information
     """
 )
 
 
-st.header("Part 3 – Weather and Time-Series Analysis")
+st.header("Interactive Map")
 
 st.write(
     """
-    Part 3 extends ReservoirScope with historical ERA5 weather data
-    from Open-Meteo and additional reservoir time-series analysis.
+    The Interactive Map uses NVE GeoJSON polygons for Norwegian
+    electricity areas and water regions.
 
-    The application now includes:
+    Users can switch between geographical area categories, temperature,
+    and precipitation views. Area selections are made directly by
+    clicking regions on the map.
 
-    - Randomly sampled weather locations for Norwegian electricity
-      bidding areas and NVE weather regions.
-    - Historical ERA5 temperature and precipitation data retrieved
-      directly from the Open-Meteo API.
-    - Precipitation outlier detection using a Discrete Cosine
-      Transform and robust Statistical Process Control limits.
-    - Temperature anomaly detection using Local Outlier Factor.
-    - STL decomposition of reservoir filling levels.
-    - Spectrogram analysis of reservoir filling-level data.
+    Saved ERA5 weather observations are currently available for NO3.
+    Temperature and precipitation values for NO3 are calculated directly
+    from the saved local weather data for the selected timeframe.
+    Regions without saved weather observations are reported as having
+    no observations rather than being assigned estimated values.
+
+    The selected region and map timeframe are stored using
+    `st.session_state`, allowing the same selections to be reused on
+    other pages such as Reservoir Forecasting.
     """
 )
 
 
-st.subheader("Weather Region Mapping")
+st.header("Weather Analysis")
 
 st.write(
     """
-    The NVE weather regions are combined as required for
-    Magasinstatistikk:
+    Historical temperature and precipitation observations are obtained
+    from the Open-Meteo Historical Weather API using the ERA5 model.
 
-    - VASS 1: East (RS + RØ)
-    - VASS 2: West (RV)
-    - VASS 3: North (RM + RN)
+    The Weather Analysis page allows the user to select geographical
+    settings and analyse either temperature or precipitation.
 
-    Electricity-area analysis uses NO1–NO5 directly.
+    DCT-based seasonally adjusted variation and robust Statistical
+    Process Control methods are used to explore unusual weather
+    behaviour. Local Outlier Factor is also available for detecting
+    observations with unusual local density.
 
-    For national weather analysis, sampled locations from the broad
-    East, West, and North weather regions are combined.
+    The weather-download workflow uses coordinate pooling together with
+    retry and backoff handling to reduce the impact of API rate limits.
+    """
+)
+
+
+st.header("Correlation Analysis")
+
+st.write(
+    """
+    The Weather & Reservoir Correlation page compares weekly
+    meteorological variables with reservoir filling using
+    sliding-window correlation.
+
+    The user can select temperature or precipitation and adjust both
+    the lag and rolling-window length to explore how the strength and
+    direction of the relationship change over time.
+
+    Positive lag values shift the weather variable earlier relative to
+    reservoir filling, allowing delayed relationships to be explored.
+    """
+)
+
+
+st.header("Reservoir Forecasting")
+
+st.write(
+    """
+    Reservoir forecasting is implemented using the River
+    machine-learning framework.
+
+    The default model uses lagged reservoir filling levels together with
+    annual week-of-year seasonality represented by sine and cosine
+    features.
+
+    The tested default settings are:
+
+    - 260 weeks of training history
+    - 8 lag features
+    - annual week-of-year seasonality
+    - 12-week forecast horizon
+
+    Optional temperature, precipitation, EUR/NOK, and USD/NOK variables
+    can also be included as exogenous scenario inputs.
+
+    Historical external variables are used during model training.
+    Future scenario values are supplied by the user and held constant
+    across the selected forecast horizon.
+
+    Forecasts are generated recursively, meaning that earlier predicted
+    reservoir levels can be used as lag features when predicting later
+    weeks.
+    """
+)
+
+
+st.header("Model Evaluation")
+
+st.write(
+    """
+    Forecast configurations were evaluated using both Mean Absolute Error
+    (MAE) and Root Mean Squared Error (RMSE).
+
+    Different training-history lengths and lag configurations were tested,
+    and the selected configuration was evaluated across several historical
+    periods to reduce dependence on a single favourable holdout period.
+
+    Weather and exchange-rate variables were also tested during model
+    development. They did not consistently improve forecasting accuracy,
+    so the seasonal lag-based model remains the default configuration.
+    """
+)
+
+
+st.header("Timezone Handling")
+
+st.write(
+    """
+    Open-Meteo and ENTSO-E observations can contain sub-daily timestamps.
+
+    These timestamps are handled as timezone-aware values and converted
+    to Europe/Oslo before Norwegian dates and ISO weeks are calculated.
+
+    This accounts for CET, CEST, and daylight-saving-time transitions.
+
+    Higher-frequency datasets are then aggregated to weekly resolution
+    before being aligned with weekly NVE reservoir observations.
+    """
+)
+
+
+st.header("Technologies Used")
+
+st.markdown(
+    """
+    - **Python**
+    - **Pandas**
+    - **NumPy**
+    - **Streamlit**
+    - **Plotly**
+    - **GeoPandas**
+    - **River**
+    - **scikit-learn**
+    - **statsmodels**
+    - **SciPy**
+    - **Requests**
+    - **MongoDB**
+    - **Jupyter Notebook**
+    - **Git and GitHub**
+    """
+)
+
+
+st.header("Performance and Reliability")
+
+st.write(
+    """
+    Streamlit caching is used for data that would otherwise need to be
+    repeatedly downloaded, loaded, or processed.
+
+    Saved weather data are reused where available to avoid unnecessary
+    API requests.
+
+    User-friendly error handling is included for external API requests,
+    data loading, and forecasting operations.
     """
 )
 

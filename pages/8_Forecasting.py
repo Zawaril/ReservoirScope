@@ -12,16 +12,23 @@ from forecasting import (
 )
 
 
+HISTORICAL_COLOR = "#C7D9E8"
+FORECAST_COLOR = "#C96B7C"
+GRID_COLOR = "#EADFD8"
+TEXT_COLOR = "#5C4638"
+BACKGROUND_COLOR = "#FFF7F2"
+
+
 st.title("Reservoir Forecasting")
 
-st.write(
-    "Forecast reservoir filling using the selected region "
-    "and configurable model parameters."
+st.caption(
+    "Forecast future reservoir filling using historical "
+    "reservoir levels, seasonality, and optional external inputs."
 )
 
 
-
 # Read shared map settings
+
 selected_area_type = st.session_state.get(
     "selected_area_type",
     "EL"
@@ -41,25 +48,8 @@ map_end_date = st.session_state.get(
 )
 
 
-st.info(
-    f"Shared map selection: "
-    f"{selected_area_type} {selected_area}"
-)
+# Norges Bank currency data
 
-
-if (
-    map_start_date is not None
-    and map_end_date is not None
-):
-
-    st.info(
-        f"Shared map timeframe: "
-        f"{map_start_date} to {map_end_date}"
-    )
-
-
-
-# Helper: Norges Bank currency data
 @st.cache_data(show_spinner=False)
 def load_currency_data(
     start_date,
@@ -77,7 +67,6 @@ def load_currency_data(
 
     all_rates = []
 
-
     for currency in currencies:
 
         url = (
@@ -92,7 +81,6 @@ def load_currency_data(
             "locale": "en"
         }
 
-
         response = requests.get(
             url,
             params=params,
@@ -101,7 +89,6 @@ def load_currency_data(
 
         response.raise_for_status()
 
-
         currency_df = pd.read_csv(
             StringIO(
                 response.text
@@ -109,22 +96,18 @@ def load_currency_data(
             sep=";"
         )
 
-
         currency_df[
             "currency"
         ] = currency
-
 
         all_rates.append(
             currency_df
         )
 
-
     currency_df = pd.concat(
         all_rates,
         ignore_index=True
     )
-
 
     currency_df[
         "TIME_PERIOD"
@@ -134,7 +117,6 @@ def load_currency_data(
         ]
     )
 
-
     currency_df[
         "OBS_VALUE"
     ] = pd.to_numeric(
@@ -143,7 +125,6 @@ def load_currency_data(
         ],
         errors="coerce"
     )
-
 
     daily_currency = (
         currency_df[
@@ -161,7 +142,6 @@ def load_currency_data(
         .sort_index()
     )
 
-
     weekly_currency = (
         daily_currency
         .resample(
@@ -176,23 +156,21 @@ def load_currency_data(
         )
     )
 
-
     return weekly_currency
 
 
+# Historical weather
 
-# Helper: available historical weather
 @st.cache_data
 def load_weather_data():
     """
-    Load the existing NO3 weather summary and
-    aggregate it to weekly resolution.
+    Load saved NO3 weather observations and
+    aggregate them to weekly resolution.
     """
 
     weather_df = pd.read_parquet(
         "data/no3_hourly_summary.parquet"
     )
-
 
     weather_df[
         "time"
@@ -201,7 +179,6 @@ def load_weather_data():
             "time"
         ]
     )
-
 
     weekly_weather = (
         weather_df
@@ -228,18 +205,21 @@ def load_weather_data():
         )
     )
 
-
     return weekly_weather
 
 
+# Forecast settings
 
-# Area controls
+st.subheader(
+    "Forecast settings"
+)
+
+
 area_type_options = [
     "EL",
     "NO",
     "VASS"
 ]
-
 
 default_area_type = (
     selected_area_type
@@ -248,13 +228,22 @@ default_area_type = (
 )
 
 
-area_type = st.selectbox(
-    "Area type",
-    area_type_options,
-    index=area_type_options.index(
-        default_area_type
+control_col1, control_col2, control_col3, control_col4 = (
+    st.columns(
+        [1.1, 1.1, 1.1, 1.1]
     )
 )
+
+
+with control_col1:
+
+    area_type = st.selectbox(
+        "Area type",
+        area_type_options,
+        index=area_type_options.index(
+            default_area_type
+        )
+    )
 
 
 if area_type == "EL":
@@ -296,83 +285,120 @@ else:
     default_index = 0
 
 
-area_number = st.selectbox(
-    "Area",
-    area_options,
-    index=default_index
+with control_col2:
+
+    area_number = st.selectbox(
+        "Area",
+        area_options,
+        index=default_index
+    )
+
+
+with control_col3:
+
+    history_weeks = st.selectbox(
+        "Training history",
+        [
+            104,
+            156,
+            260,
+            520
+        ],
+        index=2,
+        format_func=lambda value:
+            f"{value} weeks"
+    )
+
+
+with control_col4:
+
+    horizon = st.selectbox(
+        "Forecast horizon",
+        [
+            4,
+            8,
+            12,
+            16,
+            20,
+            26
+        ],
+        index=2,
+        format_func=lambda value:
+            f"{value} weeks"
+    )
+
+
+lag_col, season_col = st.columns(
+    [1, 3]
 )
 
 
+with lag_col:
 
-# Forecast controls
+    lags = st.slider(
+        "Lag features",
+        min_value=1,
+        max_value=20,
+        value=8
+    )
+
+
+with season_col:
+
+    st.caption(
+        "Annual week-of-year seasonality is automatically "
+        "included using sine and cosine features."
+    )
+
+
+# External inputs
+
 st.subheader(
-    "Model settings"
+    "External inputs"
 )
 
 
-history_weeks = st.slider(
-    "Training history (weeks)",
-    min_value=104,
-    max_value=520,
-    value=260,
-    step=52
+exchange_rates = st.multiselect(
+    "Exchange rates to include",
+    [
+        "EUR/NOK",
+        "USD/NOK"
+    ],
+    default=[]
 )
 
 
-lags = st.slider(
-    "Lag features",
-    min_value=1,
-    max_value=20,
-    value=8
+weather_inputs = st.multiselect(
+    "Weather inputs",
+    [
+        "Temperature",
+        "Precipitation"
+    ],
+    default=[]
 )
 
 
-horizon = st.slider(
-    "Forecast horizon (weeks)",
-    min_value=4,
-    max_value=26,
-    value=12
-)
-
-
-st.caption(
-    "Annual week-of-year seasonality is included "
-    "in the forecasting model."
-)
-
-
-
-# Optional exogenous variables
-st.subheader(
-    "Optional exogenous variables"
-)
-
-
-st.caption(
-    "The seasonal lag-only model remains the default. "
-    "Optional variables can be added for scenario analysis."
-)
-
-
-use_temperature = st.checkbox(
+use_temperature = (
     "Temperature"
+    in weather_inputs
 )
 
-use_precipitation = st.checkbox(
+use_precipitation = (
     "Precipitation"
+    in weather_inputs
 )
 
-use_eur = st.checkbox(
+use_eur = (
     "EUR/NOK"
+    in exchange_rates
 )
 
-use_usd = st.checkbox(
+use_usd = (
     "USD/NOK"
+    in exchange_rates
 )
 
 
-
-# Future scenario assumptions
 future_temperature = None
 future_precipitation = None
 future_eur = None
@@ -390,60 +416,134 @@ if (
     ):
 
         st.warning(
-            "Historical weather data currently available "
-            "for forecasting is the NO3 weather dataset. "
-            "Weather exogenous forecasting should therefore "
-            "currently be interpreted as an NO3 scenario."
+            "Historical weather observations currently available "
+            "for forecasting are from NO3. Weather-based forecasts "
+            "for another region should therefore be interpreted "
+            "as scenario analysis."
         )
+
+
+scenario_inputs = []
+
+if use_temperature:
+
+    scenario_inputs.append(
+        "temperature"
+    )
+
+if use_precipitation:
+
+    scenario_inputs.append(
+        "precipitation"
+    )
+
+if use_eur:
+
+    scenario_inputs.append(
+        "eur"
+    )
+
+if use_usd:
+
+    scenario_inputs.append(
+        "usd"
+    )
+
+
+if scenario_inputs:
+
+    st.caption(
+        "Future external inputs are held constant "
+        "throughout the forecast horizon."
+    )
+
+
+scenario_columns = st.columns(
+    max(
+        1,
+        len(
+            scenario_inputs
+        )
+    )
+)
+
+
+scenario_index = 0
 
 
 if use_temperature:
 
-    future_temperature = st.number_input(
-        "Future average temperature (°C)",
-        value=5.0,
-        step=0.5,
-        help=(
-            "Assumed average temperature used "
-            "throughout the forecast horizon."
+    with scenario_columns[
+        scenario_index
+    ]:
+
+        future_temperature = st.number_input(
+            "Future temperature (°C)",
+            value=5.0,
+            step=0.5
         )
-    )
+
+    scenario_index += 1
 
 
 if use_precipitation:
 
-    future_precipitation = st.number_input(
-        "Future weekly precipitation (mm)",
-        value=20.0,
-        step=1.0,
-        min_value=0.0,
-        help=(
-            "Assumed weekly precipitation used "
-            "throughout the forecast horizon."
+    with scenario_columns[
+        scenario_index
+    ]:
+
+        future_precipitation = st.number_input(
+            "Future precipitation (mm/week)",
+            value=20.0,
+            step=1.0,
+            min_value=0.0
         )
-    )
+
+    scenario_index += 1
 
 
 if use_eur:
 
-    future_eur = st.number_input(
-        "Future EUR/NOK",
-        value=11.50,
-        step=0.10
-    )
+    with scenario_columns[
+        scenario_index
+    ]:
+
+        future_eur = st.number_input(
+            "Future EUR/NOK",
+            value=11.50,
+            step=0.10
+        )
+
+    scenario_index += 1
 
 
 if use_usd:
 
-    future_usd = st.number_input(
-        "Future USD/NOK",
-        value=10.50,
-        step=0.10
-    )
+    with scenario_columns[
+        scenario_index
+    ]:
+
+        future_usd = st.number_input(
+            "Future USD/NOK",
+            value=10.50,
+            step=0.10
+        )
 
 
 # Load reservoir data
-reservoir_df = load_nve_data()
+
+try:
+
+    reservoir_df = load_nve_data()
+
+except Exception as error:
+
+    st.error(
+        "Reservoir data could not be loaded from the NVE API: "
+        f"{error}"
+    )
+
+    st.stop()
 
 
 if area_type == "EL":
@@ -489,8 +589,6 @@ series = (
 )
 
 
-
-# Check available data
 if series.empty:
 
     st.error(
@@ -508,8 +606,8 @@ st.caption(
 )
 
 
+# Build historical external inputs
 
-# Build historical exogenous dataset
 exogenous_data = None
 
 
@@ -525,16 +623,25 @@ if (
     )
 
 
-    
-    # Weather
     if (
         use_temperature
         or use_precipitation
     ):
 
-        weather_data = (
-            load_weather_data()
-        )
+        try:
+
+            weather_data = (
+                load_weather_data()
+            )
+
+        except Exception as error:
+
+            st.error(
+                "Historical weather data could not be loaded: "
+                f"{error}"
+            )
+
+            st.stop()
 
 
         if use_temperature:
@@ -555,8 +662,6 @@ if (
             ]
 
 
-    
-    # Currency
     if (
         use_eur
         or use_usd
@@ -575,7 +680,6 @@ if (
                 "%Y-%m-%d"
             )
         )
-
 
         try:
 
@@ -615,8 +719,8 @@ if (
             st.stop()
 
 
+# Configuration
 
-# Current configuration
 with st.expander(
     "Current forecast configuration"
 ):
@@ -629,16 +733,16 @@ with st.expander(
             "Area":
                 area_number,
 
-            "History weeks":
+            "Training history":
                 history_weeks,
 
-            "Lags":
+            "Lag features":
                 lags,
 
             "Forecast horizon":
                 horizon,
 
-            "Seasonality":
+            "Annual seasonality":
                 True,
 
             "Temperature":
@@ -665,21 +769,24 @@ with st.expander(
             "Future USD/NOK":
                 future_usd,
 
-            "Shared map start date":
+            "Map start date":
                 map_start_date,
 
-            "Shared map end date":
+            "Map end date":
                 map_end_date
         }
     )
 
 
-
 # Generate forecast
-if st.button(
+
+generate_forecast = st.button(
     "Generate forecast",
     type="primary"
-):
+)
+
+
+if generate_forecast:
 
     if history_weeks <= lags:
 
@@ -695,68 +802,79 @@ if st.button(
         "Training River model and generating forecast..."
     ):
 
-        model, history = (
-            train_forecast_model(
-                series=series,
-                history_weeks=history_weeks,
+        try:
+
+            model, history = (
+                train_forecast_model(
+                    series=series,
+                    history_weeks=history_weeks,
+                    lags=lags,
+                    exogenous_data=exogenous_data,
+                    use_temperature=use_temperature,
+                    use_precipitation=use_precipitation,
+                    use_eur=use_eur,
+                    use_usd=use_usd
+                )
+            )
+
+
+            forecast = forecast_future(
+                model=model,
+                history=history,
                 lags=lags,
-                exogenous_data=exogenous_data,
-                use_temperature=use_temperature,
-                use_precipitation=use_precipitation,
-                use_eur=use_eur,
-                use_usd=use_usd
+                horizon=horizon,
+                future_temperature=(
+                    future_temperature
+                    if use_temperature
+                    else None
+                ),
+                future_precipitation=(
+                    future_precipitation
+                    if use_precipitation
+                    else None
+                ),
+                future_eur=(
+                    future_eur
+                    if use_eur
+                    else None
+                ),
+                future_usd=(
+                    future_usd
+                    if use_usd
+                    else None
+                )
             )
-        )
 
+        except Exception as error:
 
-        forecast = forecast_future(
-            model=model,
-            history=history,
-            lags=lags,
-            horizon=horizon,
-            future_temperature=(
-                future_temperature
-                if use_temperature
-                else None
-            ),
-            future_precipitation=(
-                future_precipitation
-                if use_precipitation
-                else None
-            ),
-            future_eur=(
-                future_eur
-                if use_eur
-                else None
-            ),
-            future_usd=(
-                future_usd
-                if use_usd
-                else None
+            st.error(
+                "The forecast could not be generated with the "
+                f"selected settings: {error}"
             )
-        )
+
+            st.stop()
 
 
-  
+    st.divider()
+
+
     # Forecast summary
-    st.subheader(
-        "Forecast result"
+
+    metric_col1, metric_col2, metric_col3 = (
+        st.columns(
+            3
+        )
     )
 
 
-    col1, col2, col3 = st.columns(
-        3
-    )
-
-
-    col1.metric(
-        "Latest filling level",
+    metric_col1.metric(
+        "Latest filling",
         f"{history.iloc[-1]:.1%}"
     )
 
 
-    col2.metric(
-        "End-of-horizon forecast",
+    metric_col2.metric(
+        "Forecast ending",
         f"{forecast.iloc[-1]:.1%}"
     )
 
@@ -767,21 +885,16 @@ if st.button(
     )
 
 
-    col3.metric(
+    metric_col3.metric(
         "Forecast change",
         f"{forecast_change:+.1%}"
     )
 
 
-    
-    # Forecast overview
-    st.subheader(
-        "Forecast overview"
-    )
-
+    # Main forecast chart
 
     history_plot = history.tail(
-        52
+        104
     )
 
 
@@ -793,10 +906,14 @@ if st.button(
             x=history_plot.index,
             y=history_plot.values,
             mode="lines",
-            name="Historical",
+            name="Observed",
+            line=dict(
+                color=HISTORICAL_COLOR,
+                width=3
+            ),
             hovertemplate=(
-                "%{x|%d %b %Y}"
-                "<br>Filling: %{y:.1%}"
+                "<b>%{x|%d %b %Y}</b>"
+                "<br>Observed: %{y:.1%}"
                 "<extra></extra>"
             )
         )
@@ -804,7 +921,9 @@ if st.button(
 
 
     forecast_x = (
-        [history_plot.index[-1]]
+        [
+            history_plot.index[-1]
+        ]
         + list(
             forecast.index
         )
@@ -812,7 +931,9 @@ if st.button(
 
 
     forecast_y = (
-        [history_plot.iloc[-1]]
+        [
+            history_plot.iloc[-1]
+        ]
         + list(
             forecast.values
         )
@@ -825,8 +946,16 @@ if st.button(
             y=forecast_y,
             mode="lines+markers",
             name="Forecast",
+            line=dict(
+                color=FORECAST_COLOR,
+                width=3
+            ),
+            marker=dict(
+                color=FORECAST_COLOR,
+                size=7
+            ),
             hovertemplate=(
-                "%{x|%d %b %Y}"
+                "<b>%{x|%d %b %Y}</b>"
                 "<br>Forecast: %{y:.1%}"
                 "<extra></extra>"
             )
@@ -836,19 +965,45 @@ if st.button(
 
     fig.add_vline(
         x=history.index.max(),
-        line_dash="dash"
+        line_dash="dash",
+        line_color=TEXT_COLOR,
+        opacity=0.5
     )
 
 
     fig.update_layout(
         title=(
-            "Reservoir Filling Forecast – "
-            f"{area_type} {area_number}"
+            f"Reservoir filling · "
+            f"{area_type}, {area_number}"
         ),
-        xaxis_title="Date",
-        yaxis_title="Filling level",
+        xaxis_title=None,
+        yaxis_title="Reservoir filling",
         hovermode="x unified",
-        height=600
+        height=560,
+        paper_bgcolor=BACKGROUND_COLOR,
+        plot_bgcolor=BACKGROUND_COLOR,
+        font=dict(
+            color=TEXT_COLOR
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="right",
+            x=1
+        ),
+        margin=dict(
+            l=40,
+            r=20,
+            t=70,
+            b=35
+        )
+    )
+
+
+    fig.update_xaxes(
+        showgrid=False,
+        zeroline=False
     )
 
 
@@ -857,328 +1012,426 @@ if st.button(
             0,
             1
         ],
-        tickformat=".0%"
+        tickformat=".0%",
+        gridcolor=GRID_COLOR,
+        zeroline=False
     )
 
 
     st.plotly_chart(
         fig,
-        use_container_width=True
+        use_container_width=True,
+        config={
+            "displaylogo":
+                False
+        }
     )
 
 
-    
+    st.caption(
+        "Each future week is predicted recursively using "
+        "the preceding observed or predicted reservoir values."
+    )
+
+
     # Animated forecast
-    st.subheader(
-        "Animated forecast"
-    )
 
-
-    animation_dates = list(
-        forecast.index
-    )
-
-    animation_values = list(
-        forecast.values
-    )
-
-
-    animated_fig = go.Figure()
-
-
-    animated_fig.add_trace(
-        go.Scatter(
-            x=history_plot.index,
-            y=history_plot.values,
-            mode="lines",
-            name="Historical"
-        )
-    )
-
-
-    animated_fig.add_trace(
-        go.Scatter(
-            x=[
-                history_plot.index[-1]
-            ],
-            y=[
-                history_plot.iloc[-1]
-            ],
-            mode="lines+markers",
-            name="Forecast"
-        )
-    )
-
-
-    frames = []
-
-
-    for i in range(
-        len(animation_dates)
+    with st.expander(
+        "Play forecast animation",
+        expanded=False
     ):
 
-        frame_x = (
-            [history_plot.index[-1]]
-            + animation_dates[
-                :i + 1
-            ]
+        animation_dates = list(
+            forecast.index
         )
 
-        frame_y = (
-            [history_plot.iloc[-1]]
-            + animation_values[
-                :i + 1
-            ]
+        animation_values = list(
+            forecast.values
         )
 
 
-        frames.append(
-            go.Frame(
-                data=[
-                    go.Scatter(
-                        x=history_plot.index,
-                        y=history_plot.values,
-                        mode="lines"
-                    ),
+        animated_fig = go.Figure()
 
-                    go.Scatter(
-                        x=frame_x,
-                        y=frame_y,
-                        mode="lines+markers"
-                    )
-                ],
-                name=str(i)
+
+        animated_fig.add_trace(
+            go.Scatter(
+                x=history_plot.index,
+                y=history_plot.values,
+                mode="lines",
+                name="Observed",
+                line=dict(
+                    color=HISTORICAL_COLOR,
+                    width=3
+                ),
+                hovertemplate=(
+                    "<b>%{x|%d %b %Y}</b>"
+                    "<br>Observed: %{y:.1%}"
+                    "<extra></extra>"
+                )
             )
         )
 
 
-    animated_fig.frames = frames
+        animated_fig.add_trace(
+            go.Scatter(
+                x=[
+                    history_plot.index[-1]
+                ],
+                y=[
+                    history_plot.iloc[-1]
+                ],
+                mode="lines+markers",
+                name="Forecast",
+                line=dict(
+                    color=FORECAST_COLOR,
+                    width=3
+                ),
+                marker=dict(
+                    color=FORECAST_COLOR,
+                    size=7
+                ),
+                hovertemplate=(
+                    "<b>%{x|%d %b %Y}</b>"
+                    "<br>Forecast: %{y:.1%}"
+                    "<extra></extra>"
+                )
+            )
+        )
 
 
-    slider_steps = []
+        frames = []
 
 
-    for i, forecast_date in enumerate(
-        animation_dates
-    ):
+        for i in range(
+            len(
+                animation_dates
+            )
+        ):
 
-        slider_steps.append(
-            {
-                "label":
-                    forecast_date.strftime(
-                        "%d %b"
-                    ),
+            frame_x = (
+                [
+                    history_plot.index[-1]
+                ]
+                + animation_dates[
+                    :i + 1
+                ]
+            )
 
-                "method":
-                    "animate",
+            frame_y = (
+                [
+                    history_plot.iloc[-1]
+                ]
+                + animation_values[
+                    :i + 1
+                ]
+            )
 
-                "args": [
-                    [str(i)],
-                    {
-                        "mode":
-                            "immediate",
 
-                        "frame": {
-                            "duration":
-                                300,
+            frames.append(
+                go.Frame(
+                    data=[
+                        go.Scatter(
+                            x=history_plot.index,
+                            y=history_plot.values,
+                            mode="lines",
+                            line=dict(
+                                color=HISTORICAL_COLOR,
+                                width=3
+                            )
+                        ),
 
-                            "redraw":
-                                True
+                        go.Scatter(
+                            x=frame_x,
+                            y=frame_y,
+                            mode="lines+markers",
+                            line=dict(
+                                color=FORECAST_COLOR,
+                                width=3
+                            ),
+                            marker=dict(
+                                color=FORECAST_COLOR,
+                                size=7
+                            )
+                        )
+                    ],
+                    name=str(
+                        i
+                    )
+                )
+            )
+
+
+        animated_fig.frames = (
+            frames
+        )
+
+
+        slider_steps = []
+
+
+        for i, forecast_date in enumerate(
+            animation_dates
+        ):
+
+            slider_steps.append(
+                {
+                    "label":
+                        forecast_date.strftime(
+                            "%d %b"
+                        ),
+
+                    "method":
+                        "animate",
+
+                    "args": [
+                        [
+                            str(
+                                i
+                            )
+                        ],
+                        {
+                            "mode":
+                                "immediate",
+
+                            "frame": {
+                                "duration":
+                                    300,
+
+                                "redraw":
+                                    True
+                            },
+
+                            "transition": {
+                                "duration":
+                                    100
+                            }
+                        }
+                    ]
+                }
+            )
+
+
+        animated_fig.update_layout(
+            title=(
+                f"Reservoir filling · "
+                f"{area_type}, {area_number}"
+            ),
+
+            xaxis_title=None,
+
+            yaxis_title=
+                "Reservoir filling",
+
+            height=
+                560,
+
+            hovermode=
+                "x unified",
+
+            paper_bgcolor=
+                BACKGROUND_COLOR,
+
+            plot_bgcolor=
+                BACKGROUND_COLOR,
+
+            font=dict(
+                color=TEXT_COLOR
+            ),
+
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="right",
+                x=1
+            ),
+
+            margin=dict(
+                l=40,
+                r=20,
+                t=70,
+                b=40
+            ),
+
+            updatemenus=[
+                {
+                    "type":
+                        "buttons",
+
+                    "direction":
+                        "left",
+
+                    "showactive":
+                        False,
+
+                    "x":
+                        0,
+
+                    "y":
+                        1.12,
+
+                    "buttons": [
+                        {
+                            "label":
+                                "▶ Play",
+
+                            "method":
+                                "animate",
+
+                            "args": [
+                                None,
+                                {
+                                    "frame": {
+                                        "duration":
+                                            500,
+
+                                        "redraw":
+                                            True
+                                    },
+
+                                    "transition": {
+                                        "duration":
+                                            100
+                                    },
+
+                                    "fromcurrent":
+                                        True,
+
+                                    "mode":
+                                        "immediate"
+                                }
+                            ]
                         },
 
-                        "transition": {
-                            "duration":
-                                100
+                        {
+                            "label":
+                                "⏸ Pause",
+
+                            "method":
+                                "animate",
+
+                            "args": [
+                                [
+                                    None
+                                ],
+                                {
+                                    "frame": {
+                                        "duration":
+                                            0,
+
+                                        "redraw":
+                                            False
+                                    },
+
+                                    "transition": {
+                                        "duration":
+                                            0
+                                    },
+
+                                    "mode":
+                                        "immediate"
+                                }
+                            ]
                         }
-                    }
-                ]
-            }
-        )
+                    ]
+                }
+            ],
 
+            sliders=[
+                {
+                    "active":
+                        0,
 
-    animated_fig.update_layout(
-        title=(
-            "Dynamic Reservoir Filling Forecast – "
-            f"{area_type} {area_number}"
-        ),
-
-        xaxis_title=
-            "Date",
-
-        yaxis_title=
-            "Filling level",
-
-        height=
-            600,
-
-        hovermode=
-            "x unified",
-
-        updatemenus=[
-            {
-                "type":
-                    "buttons",
-
-                "direction":
-                    "left",
-
-                "showactive":
-                    False,
-
-                "x":
-                    0,
-
-                "y":
-                    1.12,
-
-                "buttons": [
-                    {
-                        "label":
-                            "▶ Play",
-
-                        "method":
-                            "animate",
-
-                        "args": [
-                            None,
-                            {
-                                "frame": {
-                                    "duration":
-                                        500,
-
-                                    "redraw":
-                                        True
-                                },
-
-                                "transition": {
-                                    "duration":
-                                        100
-                                },
-
-                                "fromcurrent":
-                                    True,
-
-                                "mode":
-                                    "immediate"
-                            }
-                        ]
+                    "currentvalue": {
+                        "prefix":
+                            "Forecast week: "
                     },
 
-                    {
-                        "label":
-                            "⏸ Pause",
+                    "pad": {
+                        "t":
+                            40
+                    },
 
-                        "method":
-                            "animate",
-
-                        "args": [
-                            [None],
-                            {
-                                "frame": {
-                                    "duration":
-                                        0,
-
-                                    "redraw":
-                                        False
-                                },
-
-                                "transition": {
-                                    "duration":
-                                        0
-                                },
-
-                                "mode":
-                                    "immediate"
-                            }
-                        ]
-                    }
-                ]
-            }
-        ],
-
-        sliders=[
-            {
-                "active":
-                    0,
-
-                "currentvalue": {
-                    "prefix":
-                        "Forecast date: "
-                },
-
-                "pad": {
-                    "t":
-                        40
-                },
-
-                "steps":
-                    slider_steps
-            }
-        ]
-    )
-
-
-    animated_fig.add_vline(
-        x=history.index.max(),
-        line_dash="dash"
-    )
-
-
-    animated_fig.update_yaxes(
-        range=[
-            0,
-            1
-        ],
-        tickformat=".0%"
-    )
-
-
-    st.plotly_chart(
-        animated_fig,
-        use_container_width=True
-    )
-
-
-    
-    # Forecast table
-    st.subheader(
-        "Forecast values"
-    )
-
-
-    forecast_table = (
-        forecast
-        .rename(
-            "Forecast filling level"
-        )
-        .to_frame()
-    )
-
-
-    forecast_table[
-        "Forecast filling (%)"
-    ] = (
-        forecast_table[
-            "Forecast filling level"
-        ]
-        * 100
-    ).round(
-        2
-    )
-
-
-    st.dataframe(
-        forecast_table[
-            [
-                "Forecast filling (%)"
+                    "steps":
+                        slider_steps
+                }
             ]
-        ],
-        use_container_width=True
-    )
+        )
 
 
-   
-    # Model description
+        animated_fig.add_vline(
+            x=history.index.max(),
+            line_dash="dash",
+            line_color=TEXT_COLOR,
+            opacity=0.5
+        )
+
+
+        animated_fig.update_xaxes(
+            showgrid=False,
+            zeroline=False
+        )
+
+
+        animated_fig.update_yaxes(
+            range=[
+                0,
+                1
+            ],
+            tickformat=".0%",
+            gridcolor=GRID_COLOR,
+            zeroline=False
+        )
+
+
+        st.plotly_chart(
+            animated_fig,
+            use_container_width=True,
+            config={
+                "displaylogo":
+                    False
+            }
+        )
+
+
+    # Forecast table
+
+    with st.expander(
+        "Forecast values",
+        expanded=False
+    ):
+
+        forecast_table = (
+            forecast
+            .rename(
+                "Forecast filling level"
+            )
+            .to_frame()
+        )
+
+
+        forecast_table[
+            "Forecast filling (%)"
+        ] = (
+            forecast_table[
+                "Forecast filling level"
+            ]
+            * 100
+        ).round(
+            2
+        )
+
+
+        st.dataframe(
+            forecast_table[
+                [
+                    "Forecast filling (%)"
+                ]
+            ],
+            use_container_width=True
+        )
+
+
     selected_features = [
         "reservoir lags",
         "annual seasonality"
@@ -1186,21 +1439,28 @@ if st.button(
 
 
     if use_temperature:
+
         selected_features.append(
             "temperature"
         )
 
+
     if use_precipitation:
+
         selected_features.append(
             "precipitation"
         )
 
+
     if use_eur:
+
         selected_features.append(
             "EUR/NOK"
         )
 
+
     if use_usd:
+
         selected_features.append(
             "USD/NOK"
         )
