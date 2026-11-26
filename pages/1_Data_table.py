@@ -4,12 +4,11 @@ import pandas as pd
 from nve_api import load_nve_data
 
 
-FILL_COLOR = "#E7A6B2"
-CAPACITY_COLOR = "#F3C7A6"
-STORED_COLOR = "#C7D9E8"
-PREVIOUS_COLOR = "#DCC8E3"
-CHANGE_COLOR = "#AFCFD0"
-
+FILL_COLOR = "#C96B7C"
+CAPACITY_COLOR = "#D9915B"
+STORED_COLOR = "#7FA7C4"
+PREVIOUS_COLOR = "#A98BB5"
+CHANGE_COLOR = "#6F9FA3"
 
 st.title("Reservoir Data")
 

@@ -4,10 +4,10 @@ import plotly.express as px
 from pymongo import MongoClient
 
 
-EXPORT_COLOR = "#E7A6B2"
-IMPORT_COLOR = "#AFCFD0"
+EXPORT_COLOR = "#C96B7C"
+IMPORT_COLOR = "#6F9FA3"
 
-GRID_COLOR = "#EADFD8"
+GRID_COLOR = "#E2D5CD"
 TEXT_COLOR = "#5C4638"
 BACKGROUND_COLOR = "#FFF7F2"
 

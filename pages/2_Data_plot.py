@@ -6,15 +6,15 @@ from nve_api import load_nve_data
 
 
 PASTEL_COLORS = [
-    "#E7A6B2",
-    "#F3C7A6",
-    "#F7D7B5",
-    "#C8D8C0",
-    "#C7D9E8",
-    "#DCC8E3",
+    "#C96B7C",
+    "#D9915B",
+    "#D8A65A",
+    "#8FAF87",
+    "#7FA7C4",
+    "#A98BB5",
 ]
 
-GRID_COLOR = "#EADFD8"
+GRID_COLOR = "#E2D5CD"
 TEXT_COLOR = "#5C4638"
 BACKGROUND_COLOR = "#FFF7F2"
 
