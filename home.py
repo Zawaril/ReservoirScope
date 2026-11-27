@@ -18,9 +18,9 @@ st.write(
     ENTSO-E Transparency Platform, Open-Meteo ERA5, and Norges Bank
     with interactive visualisation and analytical tools.
 
-    Use the sidebar to explore reservoir data, geographical regions,
-    seasonal patterns, weather anomalies, correlation analysis,
-    electricity transmission, and reservoir forecasting.
+    Use the sidebar to navigate through the five sections:
+    Overview, Exploration, Data Quality & Relationships,
+    Prediction, and Project.
     """
 )
 
@@ -36,13 +36,13 @@ col1, col2, col3 = st.columns(
 with col1:
 
     st.markdown(
-        "#### Explore"
+        "#### Overview"
     )
 
     st.write(
         """
-        Inspect reservoir measurements, geographical regions,
-        electricity transmission, and seasonal behaviour.
+        Start with the interactive map and inspect
+        the underlying Norwegian reservoir dataset.
         """
     )
 
@@ -50,13 +50,13 @@ with col1:
 with col2:
 
     st.markdown(
-        "#### Analyse"
+        "#### Exploration"
     )
 
     st.write(
         """
-        Investigate weather anomalies and relationships between
-        temperature, precipitation, and reservoir filling.
+        Explore reservoir visualisations, electricity
+        transmission, seasonal behaviour, and frequency patterns.
         """
     )
 
@@ -64,14 +64,47 @@ with col2:
 with col3:
 
     st.markdown(
-        "#### Forecast"
+        "#### Data Quality & Relationships"
+    )
+
+    st.write(
+        """
+        Analyse weather anomalies and investigate relationships
+        between temperature, precipitation, and reservoir filling.
+        """
+    )
+
+
+col4, col5 = st.columns(
+    2
+)
+
+
+with col4:
+
+    st.markdown(
+        "#### Prediction"
     )
 
     st.write(
         """
         Generate configurable short-term reservoir forecasts
-        using lagged observations, seasonality, and optional
-        external scenario variables.
+        using lagged observations, annual seasonality, and
+        optional external scenario variables.
+        """
+    )
+
+
+with col5:
+
+    st.markdown(
+        "#### Project"
+    )
+
+    st.write(
+        """
+        Review the project methodology, data sources,
+        forecasting approach, technologies, and implementation.
         """
     )
 
